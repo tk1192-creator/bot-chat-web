@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://webexapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://webexapis.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
@@ -18,7 +18,7 @@
 </head>
 <body>
 <header>
-  <span class="flag" aria-hidden="true"></span>
+  <img class="app-icon" src="icon.png" alt="">
   <h1 id="title">Bot Chat</h1>
   <button type="button" id="reload" class="plain">更新</button>
   <button type="button" id="open-settings" class="plain">設定</button>
@@ -60,9 +60,16 @@
     <p id="settings-message" class="error" role="alert"></p>
     <label for="name">ツールの名前</label>
     <input id="name" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Bot Chat">
+    <span class="label">アイコン</span>
+    <div class="icon-row">
+      <img class="app-icon" src="icon.png" alt="今のアイコン">
+      <input id="icon-file" class="sr" type="file" accept="image/*" tabindex="-1" aria-label="アイコンの画像">
+      <button type="button" id="pick-icon" class="plain">画像を選ぶ</button>
+      <button type="button" id="reset-icon" class="plain" hidden>元に戻す</button>
+    </div>
     <label for="bot">Bot のアドレス</label>
     <input id="bot" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example@webex.bot">
-    <p class="note">名前とアドレスは、この端末のブラウザにだけ保存します。</p>
+    <p class="note">名前、アイコン、アドレスは、この端末のブラウザにだけ保存します。</p>
     <label for="token">Webex のアクセストークン</label>
     <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
     <p class="note">約12時間で失効します。

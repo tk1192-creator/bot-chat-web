@@ -17,6 +17,7 @@ const SHOW_LAST = 20;
 // 同じ github.io の別ページと重ならないように、名前に接頭辞を付ける。
 const KEY_BOT = "bot-chat:bot";          // localStorage（端末に残る）
 const KEY_NAME = "bot-chat:name";        // localStorage
+const KEY_ICON = "bot-chat:icon";        // localStorage
 const KEY_TEMPLATES = "bot-chat:templates"; // localStorage
 const KEY_TOKEN = "bot-chat:token";      // sessionStorage（タブを閉じると消える）
 const KEY_PENDING = "bot-chat:pending";  // sessionStorage
@@ -390,6 +391,45 @@ function setToolName(name) {
   document.title = name || "Bot Chat"; // ホーム画面に追加するときの名前にもなる
 }
 
+const DEFAULT_ICON = "icon.png";
+const ICON_SIZE = 180; // iPhone のホーム画面用の大きさ
+
+/** 画面とホーム画面用のアイコンを切り替える。 */
+function setIcon(source) {
+  const custom = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(source || "");
+  const url = custom ? source : DEFAULT_ICON;
+  for (const img of document.querySelectorAll(".app-icon")) img.src = url;
+  // 書き換えではなく差し替える。ブラウザに新しいアイコンとして読ませるため。
+  for (const link of document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')) {
+    link.replaceWith(el("link", { rel: link.rel, href: url }));
+  }
+  $("reset-icon").hidden = !custom;
+}
+
+/** 選んだ画像を小さな正方形にして、この端末にだけ保存する。 */
+async function pickIcon() {
+  const [file] = $("icon-file").files;
+  $("icon-file").value = "";
+  if (!file) return;
+  try {
+    const image = await createImageBitmap(file);
+    const canvas = el("canvas", { width: ICON_SIZE, height: ICON_SIZE });
+    const draw = canvas.getContext("2d");
+    draw.fillStyle = "#fff";
+    draw.fillRect(0, 0, ICON_SIZE, ICON_SIZE);
+    draw.imageSmoothingQuality = "high";
+    const scale = ICON_SIZE / Math.max(image.width, image.height);
+    const [w, h] = [image.width * scale, image.height * scale];
+    draw.drawImage(image, (ICON_SIZE - w) / 2, (ICON_SIZE - h) / 2, w, h);
+    const url = canvas.toDataURL("image/png");
+    if (!demo) localStorage.setItem(KEY_ICON, url);
+    setIcon(url);
+    showSettingsMessage("");
+  } catch {
+    showSettingsMessage("この画像は使えません。PNG か JPEG の画像を選んでください。");
+  }
+}
+
 function connect(newClient) {
   client = newClient;
   clearLog();
@@ -483,6 +523,13 @@ async function start() {
     extendPending();
     refresh();
   });
+  $("pick-icon").addEventListener("click", () => $("icon-file").click());
+  $("icon-file").addEventListener("change", pickIcon);
+  $("reset-icon").addEventListener("click", () => {
+    if (!demo) localStorage.removeItem(KEY_ICON);
+    setIcon("");
+  });
+  if (!demo) setIcon(localStorage.getItem(KEY_ICON));
   updateButtons();
 
   if (demo) {
