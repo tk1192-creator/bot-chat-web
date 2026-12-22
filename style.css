@@ -126,6 +126,9 @@ main :focus-visible, footer :focus-visible, dialog :focus-visible { outline-colo
 
 #composer { display: flex; gap: 10px; align-items: flex-end; }
 #composer button { flex: none; }
+#voice { width: 46px; padding: 0; display: grid; place-items: center; }
+#voice svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#voice[aria-pressed="true"] { background: var(--danger); color: var(--panel); }
 input, textarea { width: 100%; padding: 10px 13px; border: 1px solid var(--sub); border-radius: 6px; background: var(--field); }
 input:focus, textarea:focus { border-color: var(--link); box-shadow: 0 0 0 2px var(--link); outline: none; }
 ::placeholder { color: var(--sub); opacity: 1; }

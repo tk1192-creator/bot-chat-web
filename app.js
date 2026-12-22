@@ -5,6 +5,7 @@ import {
 import {
   SCOPES, authorizeUrl, createTokenSource, exchangeCode, isExpectedState, newState, readAuth,
 } from "./auth.js";
+import { createVoice, findRecognition } from "./voice.js";
 import { WebexError, createClient, isAllowedBot } from "./webex.js";
 
 const POLL_MS = 3000;       // 確認の間隔
@@ -266,7 +267,41 @@ function updateButtons() {
 
 // ---------- 送信 ----------
 
+let voice = null;
+
+/** 使えるブラウザでだけ、音声入力のボタンを出す。聞き取った文は入力欄に入れるだけで、送信はしない。 */
+function setupVoice() {
+  const Recognition = findRecognition();
+  if (!Recognition) return;
+  let before = "";
+  voice = createVoice({
+    Recognition,
+    onText: (text) => {
+      storeDraft(before + text);
+      $("question").scrollTop = $("question").scrollHeight;
+    },
+    onState: (on) => {
+      $("voice").setAttribute("aria-pressed", String(on));
+      $("voice").setAttribute("aria-label", on ? "音声入力を止める" : "音声入力");
+      $("question").placeholder = on ? "話してください…" : "質問を入力";
+    },
+    onError: (message) => setStatus(message, "error"),
+  });
+  $("voice").hidden = false;
+  $("voice").addEventListener("click", () => {
+    if (voice.active) return voice.stop();
+    before = $("question").value;
+    voice.start();
+  });
+}
+
+/** 入力欄を書き換える。聞き取り中なら止める（後から届く文で上書きさせない）。 */
 function setDraft(text) {
+  voice?.stop();
+  storeDraft(text);
+}
+
+function storeDraft(text) {
   $("question").value = text;
   if (demo) return;
   if (text) sessionStorage.setItem(KEY_DRAFT, text);
@@ -281,6 +316,7 @@ function restoreDraft(text) {
 
 async function send(source) {
   const text = source.trim();
+  voice?.stop();
   if (!ready()) return; // 二度押しや、回答待ちの間は送らない
   if (!text) return setStatus("質問を入力してください。", "error");
   if (byteLength(text) > MAX_BYTES) return setStatus("質問が長すぎます。短くしてください。", "error");
@@ -696,7 +732,9 @@ async function start() {
     showSettingsMessage(uncertain ? "認証情報を消しました。送信中だった質問は、届いている可能性があります。" : "認証情報を消しました。", false);
   });
   // iPhone では画面を閉じると確認が止まる。戻ったら待ち時間を取り直して続ける。
+  setupVoice();
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") voice?.stop();
     if (document.visibilityState !== "visible" || !client) return;
     extendPending();
     refresh();
