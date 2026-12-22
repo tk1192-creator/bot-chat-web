@@ -19,6 +19,10 @@ const LIMITS = {
   retry: 300,    // 始められなかったとき、もう一度試すまで
 };
 
+/** iPhone と iPad か。iPad は Mac と名乗るので、タッチの有無でも見分ける。 */
+export const isAppleMobile = ({ userAgent = "", maxTouchPoints = 0 } = globalThis.navigator || {}) =>
+  /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+
 /** onText(文): 聞き取った全文（途中も含む）。onState("preparing" | "listening" | "")。onError(案内文)。 */
 export function createVoice({ Recognition, onText, onState, onError, limits = LIMITS }) {
   let session = null; // 聞き取り中のもの。止めた後に届く結果は捨てる

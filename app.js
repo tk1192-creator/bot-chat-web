@@ -5,7 +5,7 @@ import {
 import {
   SCOPES, authorizeUrl, createTokenSource, exchangeCode, isExpectedState, newState, readAuth,
 } from "./auth.js";
-import { createVoice, findRecognition } from "./voice.js";
+import { createVoice, findRecognition, isAppleMobile } from "./voice.js";
 import { WebexError, createClient, isAllowedBot } from "./webex.js";
 
 const POLL_MS = 3000;       // 確認の間隔
@@ -269,8 +269,29 @@ function updateButtons() {
 
 let voice = null;
 
+/**
+ * iOS 27 には、音声認識が 1 回目しか働かない不具合がある（https://bugs.webkit.org/show_bug.cgi?id=326069）。
+ * 影響を受けないキーボードのマイクへ案内する。
+ */
+function setupKeyboardVoice() {
+  const guide = "キーボードのマイクを押して話してください。";
+  const field = $("question");
+  $("voice").hidden = false;
+  $("voice").addEventListener("click", () => {
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    setStatus(guide);
+  });
+  const clear = () => {
+    if ($("status").textContent === guide) setStatus("");
+  };
+  field.addEventListener("input", clear);
+  field.addEventListener("blur", clear);
+}
+
 /** 使えるブラウザでだけ、音声入力のボタンを出す。聞き取った文は入力欄に入れるだけで、送信はしない。 */
 function setupVoice() {
+  if (isAppleMobile()) return setupKeyboardVoice();
   const Recognition = findRecognition();
   if (!Recognition) return;
   let before = "";

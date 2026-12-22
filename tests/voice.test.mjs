@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createVoice, findRecognition } from "../voice.js";
+import { createVoice, findRecognition, isAppleMobile } from "../voice.js";
 
 function setup() {
   const log = [];
@@ -110,6 +110,13 @@ test("使えないときは案内を 1 回だけ出す", () => {
   made[1].onaudiostart();
   made[1].onend();
   assert.match(log.at(-1)[1], /聞き取れませんでした/);
+});
+
+test("iPhone と iPad を見分ける", () => {
+  assert.ok(isAppleMobile({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)", maxTouchPoints: 5 }));
+  assert.ok(isAppleMobile({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 5 }));
+  assert.ok(!isAppleMobile({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 0 }));
+  assert.ok(!isAppleMobile({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", maxTouchPoints: 10 }));
 });
 
 test("音声認識がないブラウザを見分ける", () => {
