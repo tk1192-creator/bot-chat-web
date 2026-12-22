@@ -280,10 +280,11 @@ function setupVoice() {
       storeDraft(before + text);
       $("question").scrollTop = $("question").scrollHeight;
     },
-    onState: (on) => {
-      $("voice").setAttribute("aria-pressed", String(on));
-      $("voice").setAttribute("aria-label", on ? "音声入力を止める" : "音声入力");
-      $("question").placeholder = on ? "話してください…" : "質問を入力";
+    onState: (state) => {
+      $("voice").setAttribute("aria-pressed", String(state === "listening"));
+      $("voice").classList.toggle("preparing", state === "preparing");
+      $("voice").setAttribute("aria-label", state ? "音声入力を止める" : "音声入力");
+      $("question").placeholder = { preparing: "マイクを準備中…", listening: "話してください…" }[state] || "質問を入力";
     },
     onError: (message) => setStatus(message, "error"),
   });

@@ -8,48 +8,114 @@ const MESSAGES = {
   network: "音声認識に接続できませんでした。通信を確認するか、キーボードのマイクを使ってください。",
 };
 
+const AGAIN = "聞き取りを始められませんでした。もう一度マイクのボタンを押してください。";
+
 export const findRecognition = (scope = globalThis) => scope.SpeechRecognition || scope.webkitSpeechRecognition || null;
 
-/** onText(文): 聞き取った全文（途中も含む）。onState(聞き取り中か)。onError(案内文)。 */
-export function createVoice({ Recognition, onText, onState, onError }) {
-  let current = null; // 聞き取り中のもの。止めた後に届く結果は捨てる
+const LIMITS = {
+  ready: 1500,   // 音を拾い始めた通知が来ないブラウザで、始まったとみなすまで
+  final: 1200,   // 文が確定してから、続きがなければ終えるまで
+  release: 700,  // 前の聞き取りが終わるのを待つ上限
+  retry: 300,    // 始められなかったとき、もう一度試すまで
+};
 
-  function end(recognition, message = "") {
-    if (current !== recognition) return;
-    current = null;
-    onState(false);
+/** onText(文): 聞き取った全文（途中も含む）。onState("preparing" | "listening" | "")。onError(案内文)。 */
+export function createVoice({ Recognition, onText, onState, onError, limits = LIMITS }) {
+  let session = null; // 聞き取り中のもの。止めた後に届く結果は捨てる
+  let closing = null; // 止めたが、終わった通知がまだ来ていないもの。残っている間に次を始めると失敗する
+
+  function finish(s, message = "") {
+    session = null;
+    clearTimeout(s.timer);
+    if (s.recognition) closing = s.recognition;
+    onState("");
     if (message) onError(message);
   }
 
+  /** 始まらなかったときは 1 回だけやり直す。 */
+  function retry(s, message) {
+    if (s.heard || s.retried) return finish(s, s.heard ? "" : message);
+    if (s.recognition) closing = s.recognition;
+    Object.assign(s, { recognition: null, retried: true, listening: false });
+    onState("preparing");
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => launch(s), limits.retry);
+  }
+
+  function launch(s) {
+    if (session !== s) return;
+    clearTimeout(s.timer);
+    s.waiting = Boolean(closing);
+    if (s.waiting) {
+      s.timer = setTimeout(() => { closing = null; launch(s); }, limits.release);
+      return;
+    }
+    const recognition = new Recognition();
+    const live = () => session === s && s.recognition === recognition;
+    // マイクが動く前に話すと、始めの言葉が抜ける。音を拾い始めてから「聞き取り中」にする。
+    const ready = () => {
+      if (!live() || s.listening) return;
+      s.listening = true;
+      clearTimeout(s.timer);
+      onState("listening");
+    };
+    Object.assign(recognition, {
+      lang: "ja-JP", interimResults: true, continuous: false,
+      onaudiostart: ready,
+      onstart() {
+        if (live() && !s.listening) s.timer = setTimeout(ready, limits.ready);
+      },
+      onresult(event) {
+        if (!live()) return;
+        ready();
+        const results = Array.from(event.results);
+        const text = results.map((r) => r[0].transcript).join("").trim();
+        if (!text) return;
+        s.heard = true;
+        clearTimeout(s.timer);
+        // 確定しても終わらないブラウザがあるので、続きがなければこちらから終える。
+        if (results.every((r) => r.isFinal)) s.timer = setTimeout(() => stop("stop"), limits.final);
+        onText(text);
+      },
+      onerror({ error }) {
+        if (!live()) return;
+        if (error === "aborted") retry(s, AGAIN);
+        else finish(s, MESSAGES[error] || "音声入力を使えませんでした。キーボードのマイクを使ってください。");
+      },
+      onend() {
+        if (closing === recognition) {
+          closing = null;
+          if (session?.waiting) launch(session);
+        }
+        if (!live()) return;
+        s.recognition = null;
+        if (s.listening) finish(s, s.heard ? "" : MESSAGES["no-speech"]);
+        else retry(s, AGAIN);
+      },
+    });
+    s.recognition = recognition;
+    try { recognition.start(); } catch {
+      s.recognition = null;
+      retry(s, MESSAGES["service-not-allowed"]);
+    }
+  }
+
+  /** 止める。ここまでに聞き取った文は残る。 */
+  function stop(how = "abort") {
+    const s = session;
+    if (!s) return;
+    finish(s);
+    try { s.recognition?.[how](); } catch { /* 始まる前なら何もしない */ }
+  }
+
   return {
-    get active() { return current !== null; },
+    get active() { return session !== null; },
     start() {
-      if (current) return;
-      const recognition = new Recognition();
-      let heard = false;
-      Object.assign(recognition, {
-        lang: "ja-JP", interimResults: true, continuous: false,
-        onresult(event) {
-          if (current !== recognition) return;
-          const text = Array.from(event.results, (r) => r[0].transcript).join("").trim();
-          if (!text) return;
-          heard = true;
-          onText(text);
-        },
-        onerror: (event) => end(recognition, event.error === "aborted" ? ""
-          : MESSAGES[event.error] || "音声入力を使えませんでした。キーボードのマイクを使ってください。"),
-        onend: () => end(recognition, heard ? "" : MESSAGES["no-speech"]),
-      });
-      current = recognition;
-      onState(true);
-      try { recognition.start(); } catch { end(recognition, MESSAGES["service-not-allowed"]); }
+      if (session) return;
+      session = { recognition: null, heard: false, listening: false, retried: false, waiting: false, timer: 0 };
+      onState("preparing");
+      launch(session);
     },
-    /** すぐに止める。ここまでに聞き取った文は残る。 */
-    stop() {
-      const recognition = current;
-      if (!recognition) return;
-      end(recognition);
-      try { recognition.abort(); } catch { /* 始まる前なら何もしない */ }
-    },
+    stop: () => stop(),
   };
 }
