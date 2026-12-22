@@ -1,6 +1,10 @@
 // ?demo=1 のときだけ使う架空のデータ。Webex とは通信しない。
 
 export const DEMO_BOT = "demo@webex.bot";
+export const DEMO_TEMPLATES = [
+  { name: "今週の予定", text: "今週（{今週}）の予定を教えてください。" },
+  { name: "明日の会議室", text: "明日{明日}に空いている会議室を教えてください。" },
+];
 
 export function createDemoClient() {
   const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
@@ -16,10 +20,10 @@ export function createDemoClient() {
   const answer = () => {
     const seconds = (Date.now() - asked) / 1000;
     if (seconds < 2) return "考え中...";
-    if (seconds < 5) return "🔍 社内記事「勉強会」 → 9件\n記事の本文を読み取り中...";
-    return "開催予定の勉強会は2件です。\n\n---\n\n### ① 架空製品 入門勉強会\n- **日時：** 4/7 10:00〜10:30\n"
-      + "- **参加方法：** https://example.com/meet/1\n\n### ② ネットワーク基礎勉強会\n- **日時：** 4/8 15:00〜16:00\n"
-      + "- **問い合わせ：** `study@example.com`\n\n---\n**検索履歴:**\n🔍 社内記事「勉強会」 → 9件";
+    if (seconds < 5) return "🔍 記事「予定」 → 9件\n記事の本文を読み取り中...";
+    return "予定は2件です。\n\n---\n\n### ① 架空製品 説明会\n- **日時：** 4/7 10:00〜10:30\n"
+      + "- **参加方法：** https://example.com/meet/1\n\n### ② ネットワーク定例会\n- **日時：** 4/8 15:00〜16:00\n"
+      + "- **問い合わせ：** `info@example.com`\n\n---\n**検索履歴:**\n🔍 記事「予定」 → 9件";
   };
 
   return {

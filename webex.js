@@ -1,11 +1,14 @@
-// Webex API との通信。宛先は 1 つの Bot だけ。
+// Webex API との通信。すべての通信がここを通る。
+// 使うのは「1 つの Bot との 1 対 1 の会話」を読むことと、その Bot へ送ることだけ。
 
 const API = "https://webexapis.com/v1";
+// 通信してよい Bot のアドレス（小文字）の SHA-256。公開コードにアドレスを書かないため、照合用の値だけを置く。
+const ALLOWED_BOT = "5936d8411b314f7a7612a1d6640c095a20937d8060ec95ec7123454d46cb2918";
 const MAX_RETRIES = 4;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class WebexError extends Error {
-  /** kind: "auth" | "network" | "http" */
+  /** kind: "auth" | "network" | "http" | "closed" | "bot" */
   constructor(kind, message, status = 0) {
     super(message);
     this.kind = kind;
@@ -13,10 +16,26 @@ export class WebexError extends Error {
   }
 }
 
-export function createClient({ token, bot, fetchFn = (...a) => fetch(...a), sleep = wait }) {
+export async function isAllowedBot(bot, allowed = ALLOWED_BOT) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bot.toLowerCase()));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === allowed;
+}
+
+export function createClient({ token, bot, allowed = ALLOWED_BOT, fetchFn = (...a) => fetch(...a), sleep = wait, onWait = () => {} }) {
+  const active = new Set(); // 通信中のもの。close() でまとめて止める
+  let closed = false;
+
   async function call(method, path, body) {
+    if (!(await isAllowedBot(bot, allowed))) {
+      throw new WebexError("bot", "この Bot とは通信できません。設定のアドレスを確認してください。");
+    }
     for (let attempt = 0; ; attempt++) {
+      if (closed) throw new WebexError("closed", "接続を切りました。");
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 30000);
+      active.add(abort);
       let response;
+      let bodyText;
       try {
         response = await fetchFn(API + path, {
           method,
@@ -29,25 +48,31 @@ export function createClient({ token, bot, fetchFn = (...a) => fetch(...a), slee
           cache: "no-store",
           redirect: "error",
           referrerPolicy: "no-referrer",
-          signal: AbortSignal.timeout(30000),
+          signal: abort.signal,
         });
+        bodyText = await response.text();
       } catch {
+        if (closed) throw new WebexError("closed", "接続を切りました。");
         throw new WebexError("network", "Webex に接続できませんでした。");
+      } finally {
+        clearTimeout(timer);
+        active.delete(abort);
       }
       if (response.status === 401) {
         throw new WebexError("auth", "トークン期限切れです。新しいトークンを設定してください。", 401);
       }
       if (response.status === 429 && attempt < MAX_RETRIES) {
         const seconds = Math.max(1, Number.parseInt(response.headers.get("Retry-After"), 10) || 5);
+        onWait(seconds);
         await sleep(seconds * 1000);
         continue;
       }
       if (!response.ok) {
-        const detail = (await response.text().catch(() => "")).replaceAll(token, "***").slice(0, 500);
+        const detail = bodyText.replaceAll(token, "***").slice(0, 500);
         throw new WebexError("http", `Webex のエラー（HTTP ${response.status}）\n${detail}`, response.status);
       }
       try {
-        return await response.json();
+        return JSON.parse(bodyText);
       } catch {
         throw new WebexError("network", "Webex の応答を読み取れませんでした。");
       }
@@ -56,6 +81,11 @@ export function createClient({ token, bot, fetchFn = (...a) => fetch(...a), slee
 
   return {
     list: async () => (await call("GET", `/messages/direct?personEmail=${encodeURIComponent(bot)}`)).items || [],
+    /** 通信と待機を止める。以後このトークンでは何も送らない。 */
+    close() {
+      closed = true;
+      for (const abort of active) abort.abort();
+    },
     send: (text) => call("POST", "/messages", { toPersonEmail: bot, text }),
   };
 }

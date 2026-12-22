@@ -3,12 +3,25 @@ import assert from "node:assert/strict";
 import * as c from "../core.js";
 import { createClient } from "../webex.js";
 
+import { createHash } from "node:crypto";
+
 const BOT = "demo@webex.bot";
+const allowed = createHash("sha256").update(BOT).digest("hex");
 
 test("週の範囲（平日・日曜・年またぎ）", () => {
   assert.equal(c.weekRange(new Date(2026, 11, 22)), "12/21〜12/25");
   assert.equal(c.weekRange(new Date(2026, 11, 22), 1), "12/28〜1/1");
   assert.equal(c.weekRange(new Date(2026, 11, 27)), "12/21〜12/25");
+});
+
+test("定型の質問の日付", () => {
+  const today = new Date(2026, 11, 31);
+  assert.equal(c.expandTemplate("{今日}と{明日}、{今週}、｛来週｝、{昨日}", today), "12/31（木）と1/1（金）、12/28〜1/1、1/4〜1/8、{昨日}");
+});
+
+test("保存した定型の質問が壊れていても動く", () => {
+  assert.deepEqual(c.readTemplates('[{"name":"a","text":"b","x":1},{"name":"","text":"b"},null,3]'), [{ name: "a", text: "b" }]);
+  for (const bad of [null, "", "{}", "xx"]) assert.deepEqual(c.readTemplates(bad), []);
 });
 
 test("宛先は webex.bot だけ", () => {
@@ -18,7 +31,7 @@ test("宛先は webex.bot だけ", () => {
 
 test("途中経過の判定", () => {
   const yes = ["", "考え中", "🔍 A → 30件\n🔍 B → 10件", "🔍 A → 30件\n「勉強会」を検索中..."];
-  const no = ["本文です\n検索履歴:\n🔍 A → 30件", "はい、調査中の案件は次の2件です。担当者と期限をそれぞれ一覧にまとめましたのでご確認ください。"];
+  const no = ["本文です\n検索履歴:\n🔍 A → 30件", "はい、調査中の案件は次の2件です。担当者と期限をそれぞれ一覧にまとめましたのでご確認ください。", "その件は担当者が確認中です。"];
   for (const text of yes) assert.ok(c.isInProgress({ text }), text);
   for (const text of no) assert.ok(!c.isInProgress({ text }), text);
   assert.ok(!c.isInProgress({ attachments: [{}] }));
@@ -36,7 +49,7 @@ test("Markdown の解析", () => {
   assert.deepEqual(types, ["heading", "paragraph", "rule", "item", "item", "item", "quote", "code", "table"]);
   assert.deepEqual(c.parseInline("見て **太字 `x`** [記事](https://example.com/a)。"), [
     { type: "text", text: "見て " }, { type: "bold", children: [{ type: "text", text: "太字 " }, { type: "code", text: "x" }] },
-    { type: "text", text: " " }, { type: "link", text: "記事", href: "https://example.com/a" }, { type: "text", text: "。" }]);
+    { type: "text", text: " " }, { type: "link", text: "記事", href: "https://example.com/a", host: "example.com" }, { type: "text", text: "。" }]);
 });
 
 test("https 以外はリンクにしない", () => {
@@ -51,8 +64,53 @@ test("カードの文字", () => {
   ["見出し", "状態: 正常", "[ボタン] 詳細 https://example.com"]);
 });
 
+test("URL の範囲と、紛らわしいリンク", () => {
+  const link = (text) => c.parseInline(text).find((p) => p.type === "link");
+  assert.equal(link("申込は https://example.com/reg?id=1からお願いします").href, "https://example.com/reg?id=1");
+  for (const end of [".", "！", "】", "*"]) assert.equal(link(`見て https://example.com/a${end}`).href, "https://example.com/a");
+  assert.equal(link("[資料](https://example.com/a_(b))").href, "https://example.com/a_(b)");
+  assert.equal(link("[https://good.example](https://evil.example/x)").host, "evil.example");
+  assert.equal(link("https://good.example@evil.example/"), undefined);
+});
+
+test("箇条書きの深さと表", () => {
+  assert.deepEqual(c.parseBlocks("- a\n    - b\n        - c\n- d").map((b) => b.depth), [0, 1, 2, 0]);
+  const table = (s) => c.parseBlocks(s)[0];
+  assert.deepEqual(table("a | b\n---|---\n1 | 2").rows, [["1", "2"]]);
+  assert.deepEqual(table("| a | b |\n|---|---|\n| x \\| y | `p|q` |").rows, [["x | y", "`p|q`"]]);
+});
+
+test("細工した長い文でも固まらない", () => {
+  const n = 7000;
+  const texts = [`|a|\n${" ".repeat(n / 3)}${"-".repeat(n / 1.5)}x`, "[".repeat(n), "[a".repeat(n / 2), "[a](https://".repeat(n / 12),
+    "**".repeat(n / 2), "**a".repeat(n / 3), "`|".repeat(n / 2), "https://".repeat(n / 8), `https://${".".repeat(n)}`, "https://a(".repeat(n / 10)];
+  for (const text of texts) {
+    const start = performance.now();
+    c.isInProgress({ text });
+    for (const b of c.parseBlocks(text)) for (const l of b.lines || [b.text || ""]) c.parseInline(l);
+    const ms = performance.now() - start;
+    assert.ok(ms < 500, `${text.slice(0, 12)}… ${Math.round(ms)}ms`);
+  }
+});
+
+test("届いたか不明な質問を、送信前より後の自分の発言から探す", () => {
+  const at = (s) => `2026-01-01T00:00:0${s}.000Z`;
+  const mine = (id, s) => ({ id, personEmail: "me@example.com", created: at(s), text: "質問 A" });
+  const sent = { text: "質問\nA", after: at(3) };
+  assert.equal(c.findSent([mine("前", 1), mine("今", 5)], BOT, sent).id, "今");
+  assert.equal(c.findSent([mine("前", 1)], BOT, sent), undefined);
+});
+
+test("close の後は、429 の待機中だった送信もしない", async () => {
+  const calls = [];
+  const target = createClient({ token: "T", bot: BOT, allowed, sleep: async () => target.close(),
+    fetchFn: async (...a) => { calls.push(a); return new Response("{}", { status: calls.length === 1 ? 429 : 200 }); } });
+  await assert.rejects(target.send("q"), { kind: "closed" });
+  assert.equal(calls.length, 1);
+});
+
 const reply = (status, body = {}, headers = {}) => new Response(JSON.stringify(body), { status, headers });
-const client = (responses, calls = [], waits = []) => createClient({ token: "SECRET", bot: BOT,
+const client = (responses, calls = [], waits = []) => createClient({ token: "SECRET", bot: BOT, allowed,
   fetchFn: async (...a) => { calls.push(a); const r = responses.shift(); if (r instanceof Error) throw r; return r; },
   sleep: async (ms) => { waits.push(ms); } });
 
@@ -70,4 +128,12 @@ test("401・その他のエラー・通信断", async () => {
   const calls = [];
   await assert.rejects(client([new TypeError("x"), reply(200)], calls).send("q"), { kind: "network" });
   assert.equal(calls.length, 1, "通信断では自動で送り直さない");
+});
+
+test("決めた Bot 以外とは、読み取りも送信もしない", async () => {
+  const calls = [];
+  const other = createClient({ token: "T", bot: "other@webex.bot", fetchFn: async (...a) => { calls.push(a); return reply(200); } });
+  await assert.rejects(other.list(), { kind: "bot" });
+  await assert.rejects(other.send("q"), { kind: "bot" });
+  assert.equal(calls.length, 0);
 });

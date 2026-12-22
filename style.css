@@ -30,8 +30,8 @@ header {
   background: var(--cobalt); color: #fff;
 }
 header .flag { width: 35px; height: 28px; margin-right: 10px; outline: 2px solid #fff; }
-h1 { flex: 1; margin: 0; font: 700 27px/1 var(--signage); letter-spacing: .01em; padding-top: .12em; white-space: nowrap; }
-header button.plain { background: transparent; border-color: transparent; color: #fff; padding-inline: 12px; }
+h1 { flex: 1; margin: 0; font: 700 27px/1 var(--signage); letter-spacing: .01em; padding-top: .12em; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+header button.plain { background: transparent; border-color: transparent; color: #fff; padding-inline: 12px; flex: none; white-space: nowrap; }
 
 /* やりとり */
 main { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 16px 28px; overscroll-behavior: contain; }
@@ -48,7 +48,9 @@ main > *, footer > * { max-width: 720px; margin-inline: auto; }
 .body hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
 .body blockquote { padding: 10px 14px; background: var(--panel); color: var(--sub); }
 .item { display: flex; gap: 6px; margin-bottom: 5px; }
-.item.deep { margin-left: 20px; }
+.depth1 { margin-left: 20px; }
+.depth2 { margin-left: 40px; }
+.depth3 { margin-left: 60px; }
 .item > :first-child { flex: none; min-width: 1.1em; color: var(--sub); }
 .item > :last-child { min-width: 0; }
 .item + :not(.item) { margin-top: 14px; }
@@ -58,6 +60,9 @@ code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 table { border-collapse: collapse; font-size: 15px; background: var(--panel); }
 th, td { padding: 7px 14px; border-bottom: 1px solid var(--line); text-align: left; min-width: 6em; }
 th { color: var(--sub); font-size: 13px; }
+.table table { width: max-content; }
+.table th, .table td { max-width: 14em; overflow-wrap: break-word; }
+.host { font-size: 13px; color: var(--sub); }
 a { color: var(--link); text-underline-offset: 3px; }
 .empty { padding-top: 22vh; text-align: center; color: var(--sub); }
 
@@ -66,8 +71,9 @@ footer {
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
   background: var(--panel); border-top: 1px solid var(--line);
 }
-#status { display: flex; align-items: center; gap: 10px; margin-block: 0 10px; font-size: 14px; line-height: 1.5; color: var(--sub); white-space: pre-wrap; }
-#status:empty { display: none; }
+#status { display: flex; align-items: flex-start; gap: 10px; margin-block: 0 10px; font-size: 14px; line-height: 1.5; color: var(--sub); white-space: pre-wrap;
+  overflow-wrap: anywhere; max-height: 30dvh; overflow-y: auto; }
+#status:empty { margin: 0; }
 #status[data-state]::before { content: ""; flex: none; width: 25px; height: 20px; }
 #status[data-state="wait"]::before {
   background: linear-gradient(90deg, var(--marigold) 50%, #1743d6 50%);
@@ -78,7 +84,7 @@ footer {
 }
 #status[data-state="error"]::before {
   background: conic-gradient(#fff 25%, var(--signal-red) 25% 50%, #fff 50% 75%, var(--signal-red) 75%);
-  outline: 1px solid var(--signal-red);
+  outline: 1px solid var(--signal-red); outline-offset: -1px;
 }
 #status[data-state="error"] { color: var(--danger); }
 @keyframes flutter { 50% { transform: perspective(60px) rotateY(32deg) skewY(5deg); } }
@@ -93,28 +99,40 @@ button.plain { background: transparent; color: var(--link); font-weight: 600; }
 button.danger { color: var(--danger); padding-inline: 0; }
 button:disabled { opacity: .42; cursor: default; transform: none; }
 :focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
-footer :focus-visible, dialog :focus-visible { outline-color: var(--link); }
+main :focus-visible, footer :focus-visible, dialog :focus-visible { outline-color: var(--link); }
 
-/* 定型の質問は、切れ込みのある長旗の形にする */
+/* よく使う質問は、切れ込みのある長旗の形にする */
 #quick { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
-#quick button {
+#quick .pennant {
   position: relative; isolation: isolate; flex: none; min-height: 44px; padding: 6px 28px 6px 14px;
   border: 0; border-radius: 0; background: none; color: var(--text); font-size: 14px;
 }
-#quick button::before {
+#quick .pennant::before {
   content: ""; position: absolute; inset: 3px 0; z-index: -1; background: var(--paper);
   clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 50%, 100% 100%, 0 100%);
 }
-#quick :focus-visible { outline-offset: -3px; }
+#quick .pennant:focus-visible { outline-offset: -3px; }
+
+#quick .plain { flex: none; min-height: 44px; padding: 6px 10px; font-size: 14px; }
+
+/* 登録の一覧 */
+#templates h3 { margin: 22px 0 0; font-size: 17px; }
+#templates-title:focus { outline: none; }
+#template-list { margin: 0; padding: 0; list-style: none; }
+#template-list li { display: flex; align-items: center; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#template-list li > div { flex: 1; min-width: 0; }
+#template-list p { margin: 0; font-size: 14px; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#template-list button { flex: none; padding-inline: 10px; }
+#template-message:empty { display: none; }
 
 #composer { display: flex; gap: 10px; align-items: flex-end; }
 #composer button { flex: none; }
-input, textarea { width: 100%; padding: 10px 13px; border: 2px solid var(--line); border-radius: 6px; background: var(--field); }
-input:focus, textarea:focus { border-color: var(--link); outline: none; }
+input, textarea { width: 100%; padding: 10px 13px; border: 1px solid var(--sub); border-radius: 6px; background: var(--field); }
+input:focus, textarea:focus { border-color: var(--link); box-shadow: 0 0 0 2px var(--link); outline: none; }
 ::placeholder { color: var(--sub); opacity: 1; }
-textarea { display: block; resize: none; max-height: 35dvh; line-height: 1.55; }
+textarea { display: block; resize: none; max-height: 35dvh; line-height: 1.55; field-sizing: content; min-height: calc(3.1em + 22px); }
 
-/* 確認と設定は、親指が届く下側から出す */
+/* 登録と設定は、親指が届く下側から出す */
 dialog {
   width: 100%; max-width: 560px; max-height: calc(100dvh - 40px); overflow-y: auto;
   margin: auto auto 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); border: 0;
@@ -128,13 +146,18 @@ dialog h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.4; }
 dialog label { display: block; margin: 18px 0 5px; font-weight: 700; }
 .note { margin: 7px 0; font-size: 14px; line-height: 1.65; color: var(--sub); overflow-wrap: anywhere; }
 .error { margin: 0; color: var(--danger); white-space: pre-wrap; }
-#confirm-text {
-  margin: 16px 0; padding: 14px 16px; border-radius: 18px 18px 0 18px;
-  background: var(--mine); color: #fff; white-space: pre-wrap; overflow-wrap: anywhere;
-}
 .actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; }
 .actions button:not(.plain) { min-width: 9em; }
 button.wide { width: 100%; margin-top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* 横向きなど、高さが足りないときは回答を広く見せる */
+@media (max-height: 480px) {
+  header { padding-top: calc(2px + env(safe-area-inset-top)); padding-bottom: 2px; }
+  main { padding-block: 8px; }
+  footer { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  #quick { margin-bottom: 4px; }
+  textarea { height: 46px; min-height: 46px; field-sizing: fixed; }
+}
 
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }

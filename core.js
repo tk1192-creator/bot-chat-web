@@ -3,8 +3,8 @@
 export const MAX_BYTES = 7439; // Webex の本文の上限（UTF-8）
 
 const PROGRESS_END = /中\s*(?:\.{2,}|…+|・{2,})$/;
-const PLACEHOLDER = /考え中|思考中|処理中|作成中|確認中|検索中|調査中|お待ち(?:ください|下さい)|thinking|processing|working on it|please wait/i;
-const PLACEHOLDER_MAX_CHARS = 40;
+// 発言の全体が「考え中」などの決まり文句だけのとき。文の一部に含む回答は対象にしない。
+const PLACEHOLDER = /^[^\p{L}\p{N}]*(?:(?:ただいま|只今|現在|少々|しばらく)[、\s]*)?(?:考え中|思考中|処理中|作成中|確認中|検索中|調査中|お待ち(?:ください|下さい)|thinking|processing|working on it|please wait)(?:です)?[^\p{L}\p{N}]*$/iu;
 
 export const isBotAddress = (value) => /^[A-Za-z0-9._+-]+@webex\.bot$/.test(value);
 export const isTokenShape = (value) => /^[A-Za-z0-9._~+/=-]+$/.test(value);
@@ -22,13 +22,28 @@ export function weekRange(today, offset = 0) {
   return `${md(day(0))}〜${md(day(4))}`;
 }
 
-export function quickQuestions(today) {
-  const ask = (when, offset) => `${when}（${weekRange(today, offset)}）開催される勉強会を教えてください。`
-    + "日時、テーマ、参加方法（会議リンクや申込先）もお願いします。";
-  return [
-    { label: "今週の勉強会", text: ask("今週", 0) },
-    { label: "来週の勉強会", text: ask("来週", 1) },
-  ];
+const dayName = (date) => `${md(date)}（${"日月火水木金土"[date.getDay()]}）`;
+
+/** 定型の質問の中の {今日} などを、実際の日付に変える。 */
+export function expandTemplate(text, today) {
+  const values = {
+    今日: () => dayName(today),
+    明日: () => dayName(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)),
+    今週: () => weekRange(today, 0),
+    来週: () => weekRange(today, 1),
+  };
+  return text.replace(/[{｛](今日|明日|今週|来週)[}｝]/g, (_, name) => values[name]());
+}
+
+export const MAX_TEMPLATES = 30;
+
+/** 保存してある定型の質問を読む。壊れた内容は捨てる。 */
+export function readTemplates(json) {
+  try {
+    return JSON.parse(json)
+      .filter((t) => typeof t?.name === "string" && typeof t?.text === "string" && t.name.trim() && t.text.trim())
+      .slice(0, MAX_TEMPLATES).map(({ name, text }) => ({ name, text }));
+  } catch { return []; }
 }
 
 // ---------- 回答の判定 ----------
@@ -51,7 +66,16 @@ export function isInProgress(message) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   if (!lines.length || PROGRESS_END.test(lines.at(-1))) return true;
   if (lines.every((l) => l.startsWith("🔍"))) return true;
-  return [...text].length <= PLACEHOLDER_MAX_CHARS && PLACEHOLDER.test(text);
+  return text.length <= 60 && PLACEHOLDER.test(text);
+}
+
+const squash = (text) => (text || "").replace(/\s+/g, " ").trim();
+
+/** 送信の応答を受け取れなかった質問を、送信前の最後の発言より後の自分の発言から探す。 */
+export function findSent(messages, bot, { text, after }) {
+  return messages.find((m) => (m.personEmail || "").toLowerCase() !== bot.toLowerCase()
+    && Date.parse(m.created) > (after ? Date.parse(after) : 0)
+    && squash(m.text) === squash(text));
 }
 
 export function fingerprint(messages) {
@@ -97,7 +121,21 @@ export function messageSource(message) {
 
 // Markdown は HTML にせず、種類と文字だけのデータに変える。画面側は文字として表示する。
 
-const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|<?(https:\/\/[^\s<>"'()（）「」、。]+)>?/g;
+const INLINE = new RegExp([
+  "`([^`]+)`",
+  "\\*{2,3}(.+?)\\*{2,3}",
+  "\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])+)\\]\\((https:\\/\\/[^\\s()]*(?:\\([^\\s()]*\\)[^\\s()]*)*)(?:\\s+\"[^\"]*\")?\\)",
+  // 裸の URL は URL に使う ASCII 文字だけ。文末の句読点や、続く日本語は含めない。
+  "<?(https:\\/\\/[\\w\\-.~:/?#@!$&'*+,;=%]*[\\w\\-~/#@$&+=%])>?",
+].join("|"), "g");
+
+/** 行き先のホスト名。表示と行き先を紛らわしくできる URL は null。 */
+export function linkHost(href) {
+  try {
+    const url = new URL(href);
+    return url.protocol === "https:" && !url.username && !url.password ? url.host : null;
+  } catch { return null; }
+}
 
 export function parseInline(text) {
   const out = [];
@@ -105,26 +143,46 @@ export function parseInline(text) {
   for (const m of text.matchAll(INLINE)) {
     if (m.index > last) out.push({ type: "text", text: text.slice(last, m.index) });
     last = m.index + m[0].length;
+    const href = m[4] || m[5];
+    const host = href && linkHost(href);
     if (m[1]) out.push({ type: "code", text: m[1] });
     else if (m[2]) out.push({ type: "bold", children: parseInline(m[2]) });
-    else if (m[3]) out.push({ type: "link", text: m[3], href: m[4] });
-    else out.push({ type: "link", text: m[5], href: m[5] });
+    else if (!host) out.push({ type: "text", text: m[0] });
+    // 名前付きのリンクは、本当の行き先が分かるようにホスト名を添える。
+    else if (m[3]) out.push({ type: "link", text: m[3].replace(/\*\*/g, ""), href, host });
+    else out.push({ type: "link", text: href, href });
   }
   if (last < text.length) out.push({ type: "text", text: text.slice(last) });
   return out;
 }
 
-const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+/** 表の 1 行をセルに分ける。\\| とコードの中の | では分けない。 */
+function cells(line) {
+  const out = [""];
+  let code = false;
+  const body = line.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1");
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "\\" && body[i + 1] === "|") { out[out.length - 1] += "|"; i++; continue; }
+    if (body[i] === "`") code = !code && body.includes("`", i + 1);
+    if (body[i] === "|" && !code) out.push("");
+    else out[out.length - 1] += body[i];
+  }
+  return out.map((c) => c.trim());
+}
+
+const isTableRule = (line = "") => /^[\s:|-]+$/.test(line) && line.includes("-") && line.includes("|");
 
 export function parseBlocks(source) {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
   let open = null; // 続きの行をまとめる段落・引用
+  let indents = []; // 箇条書きの字下げ。深さはこの数で決める
   const add = (block, keepOpen = false) => { blocks.push(block); open = keepOpen ? block : null; };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     let m;
+    if (/^\S/.test(line) && !/^([-*+]|\d+[.)])\s/.test(line)) indents = [];
     if (/^\s*```/.test(line)) {
       const code = [];
       while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
@@ -136,12 +194,13 @@ export function parseBlocks(source) {
     } else if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) {
       add({ type: "heading", text: m[1] });
     } else if ((m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/))) {
-      add({ type: "item", deep: m[1].length >= 2, mark: /\d/.test(m[2]) ? m[2] : "・", text: m[3] });
-    } else if (line.trim().startsWith("|") && /^\s*\|?[\s:|-]*-[\s:|-]*$/.test(lines[i + 1] || "")
-      && lines[i + 1].includes("|")) {
+      while (indents.length && m[1].length < indents.at(-1)) indents.pop();
+      if (!indents.length || m[1].length > indents.at(-1)) indents.push(m[1].length);
+      add({ type: "item", depth: Math.min(indents.length - 1, 3), mark: /\d/.test(m[2]) ? m[2] : "・", text: m[3] });
+    } else if (line.includes("|") && isTableRule(lines[i + 1])) {
       const rows = [];
       const head = cells(line);
-      for (i += 2; i < lines.length && lines[i].trim().startsWith("|"); i++) rows.push(cells(lines[i]));
+      for (i += 2; i < lines.length && lines[i].includes("|"); i++) rows.push(cells(lines[i]));
       i--;
       add({ type: "table", head, rows });
     } else {
