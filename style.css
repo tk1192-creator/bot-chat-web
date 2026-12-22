@@ -1,0 +1,94 @@
+:root {
+  --bg: #f4f5f7; --panel: #fff; --text: #1c2330; --sub: #5b6474; --line: #d5d9e0;
+  --accent: #1f4e8c; --on-accent: #fff; --mine: #dfe9f6; --danger: #a32b2b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14181f; --panel: #1e242e; --text: #e8ebf0; --sub: #a3adbd; --line: #363f4d;
+    --accent: #8db8ee; --on-accent: #10203a; --mine: #263a55; --danger: #f0a0a0;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; height: 100dvh;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.65 system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+}
+header {
+  display: flex; align-items: center; gap: 8px;
+  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+h1 { flex: 1; margin: 0; font-size: 17px; }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
+footer {
+  padding: 6px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+main > *, footer > * { max-width: 760px; margin-inline: auto; }
+
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  min-height: 44px; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 8px;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer;
+}
+button.plain { background: transparent; color: var(--accent); border-color: var(--line); }
+button.danger { color: var(--danger); }
+button.wide { width: 100%; margin-top: 10px; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input, textarea {
+  width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg);
+}
+textarea { resize: none; max-height: 35dvh; }
+
+#status { min-height: 1.65em; margin-block: 0 4px; font-size: 14px; color: var(--sub); }
+#quick { display: flex; gap: 8px; margin-bottom: 8px; overflow-x: auto; }
+#quick button { flex: none; font-size: 14px; }
+#composer { display: flex; gap: 8px; align-items: flex-end; }
+#composer button { flex: none; }
+
+.message { margin-bottom: 14px; }
+.meta { margin: 0 2px 3px; font-size: 13px; color: var(--sub); }
+.body {
+  padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); overflow-wrap: anywhere;
+}
+.mine { padding-left: 12%; }
+.mine .meta { text-align: right; }
+.mine .body { background: var(--mine); border-color: transparent; }
+.body > :first-child { margin-top: 0; }
+.body > :last-child { margin-bottom: 0; }
+.body p, .body blockquote, .body pre, .body .table { margin: 0 0 10px; }
+.body h3 { margin: 16px 0 6px; font-size: 16px; line-height: 1.45; }
+.body hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.body blockquote { padding-left: 10px; border-left: 3px solid var(--line); color: var(--sub); }
+.item { display: flex; gap: 7px; margin-bottom: 4px; }
+.item.deep { margin-left: 20px; }
+.item > :last-child { min-width: 0; }
+.item + :not(.item) { margin-top: 10px; }
+.body pre, .table { overflow-x: auto; }
+code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+table { border-collapse: collapse; font-size: 14px; }
+th, td { padding: 5px 8px; border: 1px solid var(--line); text-align: left; min-width: 5em; }
+a { color: var(--accent); }
+.empty { margin-top: 20vh; text-align: center; color: var(--sub); }
+
+dialog {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
+  padding: 18px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); color: var(--text);
+}
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog label { display: block; margin-top: 12px; font-weight: 600; }
+.note { margin: 5px 0; font-size: 14px; color: var(--sub); overflow-wrap: anywhere; }
+.error { margin: 0; color: var(--danger); white-space: pre-wrap; }
+#confirm-text {
+  margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: var(--mine);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

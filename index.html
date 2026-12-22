@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://webexapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<title>Bot Chat</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Bot Chat</h1>
+  <button type="button" id="reload" class="plain">更新</button>
+  <button type="button" id="open-settings" class="plain">設定</button>
+</header>
+
+<main id="log" aria-label="やりとり"></main>
+
+<footer>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="quick" aria-label="定型の質問"></div>
+  <form id="composer">
+    <label for="question" class="sr">質問</label>
+    <textarea id="question" rows="2" placeholder="質問を入力"></textarea>
+    <button type="submit" id="review">確認</button>
+  </form>
+</footer>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">この内容で送りますか？</h2>
+  <p class="note">宛先: <span id="confirm-to"></span></p>
+  <p id="confirm-text"></p>
+  <p class="note">送信は取り消せません。お客様名や個人情報が入っていないか確認してください。</p>
+  <div class="actions">
+    <button type="button" id="cancel" class="plain">戻る</button>
+    <button type="button" id="send">送信</button>
+  </div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form id="settings-form">
+    <h2 id="settings-title">設定</h2>
+    <p id="settings-message" class="error" role="alert"></p>
+    <label for="bot">Bot のアドレス</label>
+    <input id="bot" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example@webex.bot">
+    <p class="note">この端末のブラウザにだけ保存します。</p>
+    <label for="token">Webex のアクセストークン</label>
+    <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p class="note">約12時間で失効します。
+      <a href="https://developer.webex.com" target="_blank" rel="noopener noreferrer">Webex の開発者サイト</a>にログインし、Personal Access Token をコピーして貼り付けてください。このタブの中だけに置き、タブを閉じると消えます。</p>
+    <div class="actions">
+      <button type="button" id="clear-token" class="plain danger">トークンを今すぐ消す</button>
+      <button type="submit">接続</button>
+    </div>
+    <button type="button" id="close-settings" class="plain wide">閉じる</button>
+  </form>
+</dialog>
+<noscript>このページには JavaScript が必要です。</noscript>
+</body>
+</html>
