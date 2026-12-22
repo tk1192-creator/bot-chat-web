@@ -24,7 +24,13 @@ let busy = false;
 let timer = 0;
 let shown = "";
 
-const setStatus = (text) => { if ($("status").textContent !== text) $("status").textContent = text; };
+/** state: "wait" | "done" | "error" | ""（左に出す信号旗） */
+function setStatus(text, state = "") {
+  const node = $("status");
+  if (node.textContent !== text) node.textContent = text;
+  if (state) node.dataset.state = state;
+  else delete node.dataset.state;
+}
 
 // ---------- 表示（HTML 文字列は使わず、必ず文字として入れる） ----------
 
@@ -87,7 +93,7 @@ function render(messages) {
   const top = log.scrollTop;
   const nodes = messages.map(messageNode);
   log.replaceChildren(...(nodes.length ? nodes
-    : [el("p", { className: "empty", textContent: "まだやりとりはありません。" })]));
+    : [el("p", { className: "empty", textContent: "質問を入力するか、下の定型の質問を選んでください。" })]));
   // 更新で読んでいる位置を動かさない。最初だけ最新の発言の先頭を見せる。
   if (first) nodes.at(-1)?.scrollIntoView({ block: "start" });
   else log.scrollTop = top;
@@ -106,10 +112,10 @@ function savePending() {
   else sessionStorage.removeItem(KEY_PENDING);
 }
 
-function finish(text) {
+function finish(text, state = "error") {
   pending = null;
   savePending();
-  setStatus(text);
+  setStatus(text, state);
 }
 
 function judge(messages) {
@@ -121,14 +127,14 @@ function judge(messages) {
     pending.print = print;
     pending.changedAt = now;
   } else if (answers.length && !working && now - pending.changedAt >= SETTLE_MS) {
-    return finish("回答が届きました。");
+    return finish("回答が届きました。", "done");
   }
   if (now > pending.until) {
     return finish(answers.length ? "時間切れです。回答が途中の可能性があります。「更新」で確認してください。"
       : "時間内に回答がありませんでした。送り直さず「更新」で確認してください。");
   }
   setStatus(!answers.length ? "送信しました。回答を待っています…"
-    : working ? "Bot が調べています…" : "回答を受信中です。続きがないか確認しています…");
+    : working ? "Bot が調べています…" : "回答を受信中です。続きがないか確認しています…", "wait");
 }
 
 async function refresh() {
@@ -148,13 +154,13 @@ async function refresh() {
       disconnect();
       openSettings(error.message);
     } else if (error.kind === "network" && pending && Date.now() < pending.until) {
-      setStatus("通信が途切れました。再試行しています…");
+      setStatus("通信が途切れました。再試行しています…", "wait");
     } else if (pending) {
       finish(`${error.message}\n質問は送信済みです。送り直さず「更新」で確認してください。`);
     } else if (error.status === 404) {
-      setStatus("この Bot とのやりとりが見つかりません。アドレスを確認してください。");
+      setStatus("この Bot とのやりとりが見つかりません。アドレスを確認してください。", "error");
     } else {
-      setStatus(error.message);
+      setStatus(error.message, "error");
     }
   } finally {
     busy = false;
@@ -176,8 +182,8 @@ let reviewed = "";
 function review() {
   const text = $("question").value.trim();
   if (!client || pending) return;
-  if (!text) return setStatus("質問を入力してください。");
-  if (byteLength(text) > MAX_BYTES) return setStatus("質問が長すぎます。短くしてください。");
+  if (!text) return setStatus("質問を入力してください。", "error");
+  if (byteLength(text) > MAX_BYTES) return setStatus("質問が長すぎます。短くしてください。", "error");
   reviewed = text;
   $("confirm-to").textContent = bot;
   $("confirm-text").textContent = text;
@@ -192,7 +198,7 @@ async function send() {
   $("send").disabled = true;
   $("confirm").close();
   $("review").disabled = true;
-  setStatus("送信中…");
+  setStatus("送信中…", "wait");
   const current = client;
   try {
     const sent = await current.send(text);
@@ -211,7 +217,7 @@ async function send() {
       openSettings(`${error.message}\n質問は送信されていません。`);
     } else {
       setStatus(error.kind === "network"
-        ? "通信が途切れ、届いたかどうか分かりません。送り直す前に「更新」で確認してください。" : error.message);
+        ? "通信が途切れ、届いたかどうか分かりません。送り直す前に「更新」で確認してください。" : error.message, "error");
       updateButtons();
     }
   }
@@ -222,7 +228,7 @@ async function send() {
 function connect(newClient) {
   client = newClient;
   clearLog();
-  setStatus("読み込み中…");
+  setStatus("読み込み中…", "wait");
   updateButtons();
   refresh();
 }
@@ -277,7 +283,7 @@ async function start() {
   $("composer").addEventListener("submit", (e) => { e.preventDefault(); review(); });
   $("send").addEventListener("click", send);
   $("cancel").addEventListener("click", () => $("confirm").close());
-  $("reload").addEventListener("click", () => { if (!pending) setStatus("読み込み中…"); refresh(); });
+  $("reload").addEventListener("click", () => { if (!pending) setStatus("読み込み中…", "wait"); refresh(); });
   $("open-settings").addEventListener("click", () => openSettings());
   $("close-settings").addEventListener("click", () => $("settings").close());
   $("settings-form").addEventListener("submit", saveSettings);
@@ -297,7 +303,7 @@ async function start() {
   if (demo) {
     const { DEMO_BOT, createDemoClient } = await import("./demo.js");
     bot = DEMO_BOT;
-    document.querySelector("h1").textContent = "Bot Chat（デモ）";
+    document.querySelector("h1").textContent = "Demo";
     return connect(createDemoClient());
   }
   bot = localStorage.getItem(KEY_BOT) || "";
