@@ -21,14 +21,27 @@ export async function isAllowedBot(bot, allowed = ALLOWED_BOT) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === allowed;
 }
 
-export function createClient({ token, bot, allowed = ALLOWED_BOT, fetchFn = (...a) => fetch(...a), sleep = wait, onWait = () => {} }) {
+/** getToken(拒否されたトークン) は、有効なトークンを返す。更新できなければ例外を投げる。 */
+export function createClient({ getToken, bot, allowed = ALLOWED_BOT, fetchFn = (...a) => fetch(...a), sleep = wait, onWait = () => {} }) {
   const active = new Set(); // 通信中のもの。close() でまとめて止める
   let closed = false;
+
+  /** ここでの失敗は、内容を送る前か、Webex が受け付けなかった後なので、未送信と断定できる。 */
+  async function tokenFor(rejected) {
+    try {
+      return await getToken(rejected);
+    } catch (error) {
+      error.unsent = true;
+      throw error;
+    }
+  }
 
   async function call(method, path, body) {
     if (!(await isAllowedBot(bot, allowed))) {
       throw new WebexError("bot", "この Bot とは通信できません。設定のアドレスを確認してください。");
     }
+    let token = await tokenFor();
+    let renewed = false;
     for (let attempt = 0; ; attempt++) {
       if (closed) throw new WebexError("closed", "接続を切りました。");
       const abort = new AbortController();
@@ -58,8 +71,14 @@ export function createClient({ token, bot, allowed = ALLOWED_BOT, fetchFn = (...
         clearTimeout(timer);
         active.delete(abort);
       }
+      if (response.status === 401 && !renewed) {
+        // 401 は受け付けられていないので、更新して同じ内容を送っても二重にならない。
+        renewed = true;
+        token = await tokenFor(token);
+        continue;
+      }
       if (response.status === 401) {
-        throw new WebexError("auth", "トークン期限切れです。新しいトークンを設定してください。", 401);
+        throw new WebexError("auth", "Webex に接続を拒否されました。もう一度ログインしてください。", 401);
       }
       if (response.status === 429 && attempt < MAX_RETRIES) {
         const seconds = Math.max(1, Number.parseInt(response.headers.get("Retry-After"), 10) || 5);

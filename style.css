@@ -142,6 +142,12 @@ dialog[open] { animation: rise .24s cubic-bezier(.2, .8, .3, 1); }
 dialog::backdrop { background: rgb(6 14 48 / .62); }
 @media (min-width: 640px) { dialog { margin: auto; border-radius: 18px; padding: 28px; } }
 dialog h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.4; }
+dialog h3 { margin: 26px 0 0; font-size: 17px; }
+summary { min-height: 44px; padding: 10px 0; color: var(--link); font-weight: 600; cursor: pointer; }
+#manual { margin-top: 14px; border-top: 1px solid var(--line); }
+#manual label { margin-top: 4px; }
+#login { margin-top: 14px; }
+dialog code { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .icon-row { display: flex; align-items: center; gap: 6px; }
 .icon-row .app-icon { width: 46px; height: 46px; border: 1px solid var(--line); }
 dialog label, dialog .label { display: block; margin: 18px 0 5px; font-weight: 700; }

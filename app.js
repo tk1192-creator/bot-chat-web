@@ -2,7 +2,10 @@ import {
   MAX_BYTES, MAX_TEMPLATES, answersAfter, byteLength, expandTemplate, findSent, fingerprint, isBotAddress,
   isInProgress, isTokenShape, messageSource, parseBlocks, parseInline, readTemplates, sortMessages,
 } from "./core.js";
-import { createClient, isAllowedBot } from "./webex.js";
+import {
+  SCOPES, authorizeUrl, createTokenSource, exchangeCode, isExpectedState, newState, readAuth,
+} from "./auth.js";
+import { WebexError, createClient, isAllowedBot } from "./webex.js";
 
 const POLL_MS = 3000;       // 確認の間隔
 const SETTLE_MS = 10000;    // この時間変化がなければ完了とみなす
@@ -19,7 +22,9 @@ const KEY_BOT = "bot-chat:bot";          // localStorage（端末に残る）
 const KEY_NAME = "bot-chat:name";        // localStorage
 const KEY_ICON = "bot-chat:icon";        // localStorage
 const KEY_TEMPLATES = "bot-chat:templates"; // localStorage
-const KEY_TOKEN = "bot-chat:token";      // sessionStorage（タブを閉じると消える）
+const KEY_AUTH = "bot-chat:auth";        // localStorage（ログイン情報。接続を解除すると消える）
+const KEY_LOGIN = "bot-chat:login";      // localStorage（ログイン中だけ。入力した Client ID と Secret も含む）
+const KEY_TOKEN = "bot-chat:token";      // localStorage（個人用トークン。期限切れか、接続を解除すると消える）
 const KEY_PENDING = "bot-chat:pending";  // sessionStorage
 const KEY_DRAFT = "bot-chat:draft";      // sessionStorage
 
@@ -29,6 +34,8 @@ const demo = new URLSearchParams(location.search).get("demo") === "1";
 let bot = "";
 let toolName = ""; // 設定で付けた名前。公開コードには書かない
 let client = null;
+let personal = false;  // 個人用トークンで接続しているか
+let loggingIn = false; // ログインから戻り、トークンを受け取っている間
 // 回答待ちの質問。id が空の間は、Webex に届いたことを確認できていない。
 // { id, created, text, after, until, lookUntil, print, changedAt }
 let pending = null;
@@ -177,7 +184,7 @@ function judge(messages) {
     const found = findSent(messages, bot, pending);
     if (found) delivered(found);
     else if (now > pending.lookUntil) {
-      if (!$("question").value.trim()) setDraft(pending.text);
+      restoreDraft(pending.text);
       return finish("質問は Webex に届いていないようです。もう一度「送信」を押してください。");
     } else return setStatus("質問が届いたか確認しています…", "wait");
   }
@@ -266,6 +273,12 @@ function setDraft(text) {
   else sessionStorage.removeItem(KEY_DRAFT);
 }
 
+/** 送れなかった質問を入力欄に戻す。書きかけの文があれば、その前に置く。 */
+function restoreDraft(text) {
+  const typed = $("question").value.trim();
+  if (typed !== text) setDraft(typed ? `${text}\n\n${typed}` : text);
+}
+
 async function send(source) {
   const text = source.trim();
   if (!ready()) return; // 二度押しや、回答待ちの間は送らない
@@ -285,14 +298,14 @@ async function send(source) {
   } catch (error) {
     if (current !== client) return;
     if (error.kind === "auth" || error.kind === "bot") {
-      if (!$("question").value.trim()) setDraft(text);
+      restoreDraft(text);
       disconnect();
       openSettings(`${error.message}\n質問は送信されていません。`);
-    } else if (error.kind === "network" || error.status >= 500) {
+    } else if (!error.unsent && (error.kind === "network" || error.status >= 500)) {
       pending.lookUntil = Date.now() + LOOKUP_MS; // 届いた可能性があるので、送り直さずに探す
       setStatus("質問が届いたか確認しています…", "wait");
     } else {
-      if (!$("question").value.trim()) setDraft(text);
+      restoreDraft(text);
       finish(`送信できませんでした。\n${error.message}`);
     }
   } finally {
@@ -435,13 +448,37 @@ function connect(newClient) {
   clearLog();
   setLoadStatus("読み込み中…", "wait");
   updateButtons();
+  if ($("settings").open) showLoginState();
   refresh();
 }
 
-const webexClient = (token) => createClient({ token, bot,
+const loadAuth = () => readAuth(localStorage.getItem(KEY_AUTH));
+const saveAuth = (auth) => localStorage.setItem(KEY_AUTH, JSON.stringify(auth));
+
+/** 個人用トークンが保存されていればそれを、なければログインして得たトークンを使う。 */
+function tokenSource() {
+  const token = localStorage.getItem(KEY_TOKEN);
+  personal = Boolean(token);
+  const loginSource = createTokenSource({ load: loadAuth, save: saveAuth });
+  if (!token) return loginSource;
+  let expired = false;
+  return async (rejected) => {
+    if (expired) return loginSource(rejected);
+    if (!rejected) return token;
+    // 別のタブが新しいトークンを保存していたら、それは消さない。
+    if (localStorage.getItem(KEY_TOKEN) === token) localStorage.removeItem(KEY_TOKEN);
+    if (!loadAuth()?.refresh) throw new WebexError("auth", "トークン期限切れです。新しいトークンを設定してください。", 401);
+    // ログインが残っていれば、そちらで続ける。
+    expired = true;
+    personal = false;
+    return loginSource();
+  };
+}
+
+const webexClient = () => createClient({ getToken: tokenSource(), bot,
   onWait: (seconds) => setLoadStatus(`Webex が混み合っています。約${seconds}秒待って再試行します…`, "wait") });
 
-/** 接続を切り、トークンと表示中のやりとりを消す。待機中の送信も止める。 */
+/** このタブの接続を切り、表示中のやりとりを消す。待機中の送信も止める。ほかのタブも使う認証情報には触らない。 */
 function disconnect({ keepPending = false } = {}) {
   clearTimeout(timer);
   client?.close?.();
@@ -451,11 +488,11 @@ function disconnect({ keepPending = false } = {}) {
   latest = "";
   followUntil = 0;
   if (!keepPending) pending = null;
-  sessionStorage.removeItem(KEY_TOKEN);
   savePending();
   clearLog();
-  setStatus("接続していません。「設定」からトークンを入力してください。");
+  setStatus("接続していません。「設定」から接続してください。");
   updateButtons();
+  if ($("settings").open) showLoginState();
 }
 
 function openSettings(message = "") {
@@ -464,41 +501,159 @@ function openSettings(message = "") {
     $("bot").value = bot || localStorage.getItem(KEY_BOT) || "";
     $("name").value = toolName;
     $("token").value = "";
+    clearLoginFields();
+    showLoginState(false);
     $("settings").showModal();
   }
   showSettingsMessage(message);
 }
 
-function showSettingsMessage(text) {
+function clearLoginFields() {
+  $("client-id").value = "";
+  $("client-secret").value = "";
+}
+
+/** 接続の状態に表示を合わせる。editing: Client ID の入力欄を出すか。省くと今のまま。 */
+function showLoginState(editing = !$("login-fields").hidden) {
+  const auth = demo ? null : loadAuth();
+  const loggedIn = Boolean(auth?.refresh);
+  $("login-state").textContent = demo ? "デモの表示です。Webex には接続しません。"
+    : client && personal ? "個人用トークンで接続中です。"
+    : loggedIn ? "ログイン済みです。期限が近づくと自動で更新します。"
+    : auth ? "Client ID と Client Secret は保存済みです。「Webex でログイン」を押すと接続できます。"
+    : "一度ログインすると、期限が近づくたびに自動で更新します。90日ほど使わないと、ログインし直しになります。";
+  $("login-fields").hidden = Boolean(auth) && !editing;
+  $("change-client").hidden = !auth || editing;
+  $("login").textContent = loggedIn ? "ログインし直す" : "Webex でログイン";
+}
+
+function showSettingsMessage(text, isError = true) {
   $("settings-message").textContent = text;
+  $("settings-message").classList.toggle("error", isError);
   if (text) $("settings-message").scrollIntoView({ block: "center" });
+}
+
+function saveName() {
+  setToolName($("name").value.trim());
+  if (!demo) localStorage.setItem(KEY_NAME, toolName);
+}
+
+/** 名前と Bot のアドレスを確かめて保存する。続けてよければアドレスを返す。 */
+async function saveProfile() {
+  saveName();
+  if (demo) {
+    $("settings").close();
+    return "";
+  }
+  const address = $("bot").value.trim();
+  if (!isBotAddress(address)) showSettingsMessage("Bot のアドレスは「…@webex.bot」の形で入力してください。");
+  else if (!(await isAllowedBot(address))) {
+    showSettingsMessage("この Bot とは通信できません。決められた Bot のアドレスを入力してください。");
+  } else return address;
+  return "";
 }
 
 async function saveSettings(event) {
   event.preventDefault();
-  setToolName($("name").value.trim());
-  if (!demo) localStorage.setItem(KEY_NAME, toolName);
-  if (demo) return $("settings").close();
-  const address = $("bot").value.trim();
+  const address = await saveProfile();
+  if (!address) return;
   const token = $("token").value.trim();
-  if (!isBotAddress(address)) return showSettingsMessage("Bot のアドレスは「…@webex.bot」の形で入力してください。");
-  if (!(await isAllowedBot(address))) {
-    return showSettingsMessage("この Bot とは通信できません。決められた Bot のアドレスを入力してください。");
+  const typed = typedClient();
+  if (token && loggingIn) return showSettingsMessage("ログインの処理中です。終わってから保存してください。");
+  if (token && !isTokenShape(token)) return showSettingsMessage("トークンの形が正しくありません。もう一度貼り付けてください。");
+  if (typed.clientId || typed.clientSecret) {
+    if (!readAuth(JSON.stringify(typed))) return showSettingsMessage("Client ID と Client Secret の両方を入力してください。");
+    // 使えるログインを、未確認の値で上書きしない。
+    if (loadAuth()?.refresh) return showSettingsMessage("新しい Client ID は、「ログインし直す」を押してログインできたときに保存します。");
+    saveAuth(typed);
+    clearLoginFields();
+    showLoginState(false);
   }
-  if (!isTokenShape(token)) return showSettingsMessage("トークンを貼り付けてください。");
+  localStorage.setItem(KEY_BOT, address);
+  if (!token) {
+    if (client) return $("settings").close();
+    return showSettingsMessage("この端末に保存しました。接続するには「Webex でログイン」を押してください。", false);
+  }
   disconnect({ keepPending: address === bot });
   extendPending();
   bot = address;
-  localStorage.setItem(KEY_BOT, bot);
-  sessionStorage.setItem(KEY_TOKEN, token);
+  localStorage.setItem(KEY_TOKEN, token);
   $("token").value = "";
   $("settings").close();
-  connect(webexClient(token));
+  connect(webexClient());
 }
+
+const typedClient = () => ({ clientId: $("client-id").value.trim(), clientSecret: $("client-secret").value.trim() });
+
+const redirectUri = () => location.origin + location.pathname;
+
+async function login() {
+  const address = await saveProfile();
+  if (!address) return;
+  if (sending) return showSettingsMessage("質問を送信中です。終わってからログインしてください。");
+  if (loggingIn) return showSettingsMessage("ログインの処理中です。少し待ってください。");
+  if (!loadAuth()) showLoginState(); // 別のタブで解除されていたら、入力欄を出す
+  const typed = typedClient();
+  const auth = $("login-fields").hidden ? loadAuth() : typed;
+  if (!isTokenShape(auth?.clientId || "") || !isTokenShape(auth?.clientSecret || "")) {
+    return showSettingsMessage("Client ID と Client Secret を入力してください。");
+  }
+  // 使えるログインが残っていれば、新しいログインが成功するまで上書きしない。
+  if (auth === typed && !loadAuth()?.refresh) saveAuth(typed);
+  localStorage.setItem(KEY_BOT, address);
+  const state = newState();
+  localStorage.setItem(KEY_LOGIN, JSON.stringify({ state, at: Date.now(), clientId: auth.clientId, clientSecret: auth.clientSecret }));
+  // ブラウザの「戻る」で、入力した値が見えないようにする。
+  clearLoginFields();
+  showLoginState(false);
+  location.assign(authorizeUrl({ clientId: auth.clientId, redirectUri: redirectUri(), state }));
+}
+
+/** Webex のログイン画面から戻ってきたとき。失敗したら理由を返す。 */
+async function finishLogin(params) {
+  const saved = localStorage.getItem(KEY_LOGIN);
+  if (!isExpectedState(params.get("state"), saved)) return "ログインを確認できませんでした。もう一度ログインしてください。";
+  try {
+    if (!params.get("code")) {
+      return /denied/.test(params.get("error")) ? "ログインが許可されませんでした。自分で断った覚えがなければ、会社の管理者が連携アプリを制限している可能性があります。"
+        : "ログインできませんでした。Integration の Redirect URI と Scopes を確認してください。";
+    }
+    const typed = readAuth(saved);
+    if (!typed) return "Client ID と Client Secret を入力してください。";
+    setStatus("ログインしています…", "wait");
+    const auth = await exchangeCode({ clientId: typed.clientId, clientSecret: typed.clientSecret,
+      code: params.get("code"), redirectUri: redirectUri() });
+    // 待っている間に接続が解除されたら、保存しない。
+    if (localStorage.getItem(KEY_LOGIN) !== saved) return "ログインを中止しました。";
+    saveAuth(auth);
+    localStorage.removeItem(KEY_TOKEN); // これからはログインの方を使う
+    navigator.storage?.persist?.().catch(() => {}); // 自動で消されにくくする
+    return "";
+  } catch (error) {
+    return error.message;
+  } finally {
+    if (localStorage.getItem(KEY_LOGIN) === saved) localStorage.removeItem(KEY_LOGIN);
+  }
+}
+
+/** 途中でやめたログインの控えを消す。 */
+function dropStaleLogin() {
+  const saved = localStorage.getItem(KEY_LOGIN);
+  let state;
+  try { state = JSON.parse(saved)?.state; } catch { /* 壊れていれば消す */ }
+  if (saved && !isExpectedState(state, saved)) localStorage.removeItem(KEY_LOGIN);
+}
+
+const canConnect = () => isBotAddress(bot)
+  && Boolean(loadAuth()?.refresh || isTokenShape(localStorage.getItem(KEY_TOKEN) || ""));
 
 // ---------- 開始 ----------
 
 async function start() {
+  // ログインの戻りで URL に付く値は、最初に消す。
+  const params = new URLSearchParams(location.search);
+  const returned = !demo && (params.has("code") || params.has("error"));
+  if (returned) history.replaceState(null, "", location.pathname);
   if (!demo) templates = readTemplates(localStorage.getItem(KEY_TEMPLATES));
   renderQuick();
   $("template-form").addEventListener("submit", saveTemplate);
@@ -510,12 +665,35 @@ async function start() {
   $("open-settings").addEventListener("click", () => openSettings());
   $("close-settings").addEventListener("click", () => $("settings").close());
   $("settings-form").addEventListener("submit", saveSettings);
+  // 別のタブでログインしたときなど、使える情報があれば接続する。
+  $("settings").addEventListener("close", () => {
+    if (demo || client || loggingIn) return;
+    bot = localStorage.getItem(KEY_BOT) || "";
+    if (!canConnect()) return;
+    extendPending();
+    connect(webexClient());
+  });
+  $("login").addEventListener("click", login);
+  $("login-fields").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.target.tagName !== "INPUT") return;
+    e.preventDefault();
+    login();
+  });
+  $("name").addEventListener("change", saveName);
+  $("change-client").addEventListener("click", () => showLoginState(true));
+  $("redirect-uri").textContent = redirectUri();
+  $("scopes").textContent = SCOPES;
   $("clear-token").addEventListener("click", () => {
     if (demo) return $("settings").close();
     const uncertain = sending;
+    localStorage.removeItem(KEY_AUTH);
+    localStorage.removeItem(KEY_LOGIN);
+    localStorage.removeItem(KEY_TOKEN);
     disconnect();
     setDraft("");
-    showSettingsMessage(uncertain ? "トークンを消しました。送信中だった質問は、届いている可能性があります。" : "トークンを消しました。");
+    clearLoginFields();
+    $("token").value = "";
+    showSettingsMessage(uncertain ? "認証情報を消しました。送信中だった質問は、届いている可能性があります。" : "認証情報を消しました。", false);
   });
   // iPhone では画面を閉じると確認が止まる。戻ったら待ち時間を取り直して続ける。
   document.addEventListener("visibilitychange", () => {
@@ -542,14 +720,19 @@ async function start() {
   }
   setToolName(localStorage.getItem(KEY_NAME) || "");
   bot = localStorage.getItem(KEY_BOT) || "";
-  const token = sessionStorage.getItem(KEY_TOKEN) || "";
-  if (!isBotAddress(bot) || !isTokenShape(token)) {
-    disconnect();
-    return openSettings();
-  }
+  dropStaleLogin();
+  loggingIn = returned;
+  const problem = returned ? await finishLogin(params) : "";
+  loggingIn = false;
   try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch { pending = null; }
+  if (!canConnect()) {
+    disconnect({ keepPending: true });
+    return openSettings(problem);
+  }
   extendPending();
-  connect(webexClient(token));
+  connect(webexClient());
+  // 知らないリンクから戻り値だけ付けて開かれても、今の接続は切らない。
+  if (problem) openSettings(problem);
 }
 
 // 他のサイトの枠の中では動かさない。

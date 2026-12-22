@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as c from "../core.js";
-import { createClient } from "../webex.js";
+import { WebexError, createClient } from "../webex.js";
 
 import { createHash } from "node:crypto";
 
@@ -103,14 +103,14 @@ test("届いたか不明な質問を、送信前より後の自分の発言か�
 
 test("close の後は、429 の待機中だった送信もしない", async () => {
   const calls = [];
-  const target = createClient({ token: "T", bot: BOT, allowed, sleep: async () => target.close(),
+  const target = createClient({ getToken: async () => "T", bot: BOT, allowed, sleep: async () => target.close(),
     fetchFn: async (...a) => { calls.push(a); return new Response("{}", { status: calls.length === 1 ? 429 : 200 }); } });
   await assert.rejects(target.send("q"), { kind: "closed" });
   assert.equal(calls.length, 1);
 });
 
 const reply = (status, body = {}, headers = {}) => new Response(JSON.stringify(body), { status, headers });
-const client = (responses, calls = [], waits = []) => createClient({ token: "SECRET", bot: BOT, allowed,
+const client = (responses, calls = [], waits = []) => createClient({ getToken: async (rejected) => { if (rejected) throw new WebexError("auth", "x"); return "SECRET"; }, bot: BOT, allowed,
   fetchFn: async (...a) => { calls.push(a); const r = responses.shift(); if (r instanceof Error) throw r; return r; },
   sleep: async (ms) => { waits.push(ms); } });
 
@@ -132,7 +132,7 @@ test("401・その他のエラー・通信断", async () => {
 
 test("決めた Bot 以外とは、読み取りも送信もしない", async () => {
   const calls = [];
-  const other = createClient({ token: "T", bot: "other@webex.bot", fetchFn: async (...a) => { calls.push(a); return reply(200); } });
+  const other = createClient({ getToken: async () => "T", bot: "other@webex.bot", fetchFn: async (...a) => { calls.push(a); return reply(200); } });
   await assert.rejects(other.list(), { kind: "bot" });
   await assert.rejects(other.send("q"), { kind: "bot" });
   assert.equal(calls.length, 0);

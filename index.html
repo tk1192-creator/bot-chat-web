@@ -69,15 +69,34 @@
     </div>
     <label for="bot">Bot のアドレス</label>
     <input id="bot" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example@webex.bot">
-    <p class="note">名前、アイコン、アドレスは、この端末のブラウザにだけ保存します。</p>
-    <label for="token">Webex のアクセストークン</label>
-    <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <p class="note">約12時間で失効します。
-      <a href="https://developer.webex.com" target="_blank" rel="noopener noreferrer">Webex の開発者サイト</a>にログインし、Personal Access Token をコピーして貼り付けてください。このタブの中だけに置き、タブを閉じると消えます。パスワードとして保存するか尋ねられたら、保存しないでください。</p>
-    <div class="actions">
-      <button type="button" id="clear-token" class="plain danger">トークンを今すぐ消す</button>
-      <button type="submit">接続</button>
-    </div>
+    <p class="note">設定とログインの情報は、この端末のブラウザにだけ保存します。</p>
+    <section id="login-section">
+      <h3>Webex との接続</h3>
+      <p id="login-state" class="note"></p>
+      <div id="login-fields">
+        <label for="client-id">Client ID</label>
+        <input id="client-id" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="client-secret">Client Secret</label>
+        <input id="client-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <p class="note">パスワードとして保存するか尋ねられたら、保存しないでください。</p>
+        <details>
+          <summary>Integration の登録内容</summary>
+          <p class="note"><a href="https://developer.webex.com/my-apps/new/integration" target="_blank" rel="noopener noreferrer">Webex の開発者サイト</a>で Integration を作り、次の値を登録します。</p>
+          <p class="note">Redirect URI<br><code id="redirect-uri"></code></p>
+          <p class="note">Scopes<br><code id="scopes"></code><br>spark:kms は Webex が自動で加えます。</p>
+        </details>
+      </div>
+      <button type="button" id="login" class="wide">Webex でログイン</button>
+      <button type="button" id="change-client" class="plain wide" hidden>Client ID を入れ直す</button>
+    </section>
+    <details id="manual">
+      <summary>個人用トークンで接続する（約12時間）</summary>
+      <label for="token">Webex のアクセストークン</label>
+      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="note"><a href="https://developer.webex.com" target="_blank" rel="noopener noreferrer">Webex の開発者サイト</a>で Personal Access Token をコピーして貼り付け、「保存」を押すと接続します。期限が切れたら、貼り直してください。</p>
+    </details>
+    <button type="submit" id="save-settings" class="wide">保存</button>
+    <button type="button" id="clear-token" class="plain danger wide">接続を解除して、認証情報を消す</button>
     <button type="button" id="close-settings" class="plain wide">閉じる</button>
   </form>
 </dialog>
