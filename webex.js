@@ -1,5 +1,5 @@
 // Webex API との通信。すべての通信がここを通る。
-// 使うのは「1 つの Bot との 1 対 1 の会話」を読むことと、その Bot へ送ることだけ。
+// createClient は「1 つの Bot との 1 対 1 の会話」だけ、createSpaceClient は選んだスペースへの投稿だけに使う。
 
 const API = "https://webexapis.com/v1";
 // 通信してよい Bot のアドレス（小文字）の SHA-256。公開コードにアドレスを書かないため、照合用の値だけを置く。
@@ -21,8 +21,8 @@ export async function isAllowedBot(bot, allowed = ALLOWED_BOT) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === allowed;
 }
 
-/** getToken(拒否されたトークン) は、有効なトークンを返す。更新できなければ例外を投げる。 */
-export function createClient({ getToken, bot, allowed = ALLOWED_BOT, fetchFn = (...a) => fetch(...a), sleep = wait, onWait = () => {} }) {
+/** getToken(拒否されたトークン) は、有効なトークンを返す。更新できなければ例外を投げる。check は通信の前に毎回呼ぶ。 */
+function createApi({ getToken, check = () => {}, fetchFn = (...a) => fetch(...a), sleep = wait, onWait = () => {} }) {
   const active = new Set(); // 通信中のもの。close() でまとめて止める
   let closed = false;
 
@@ -37,9 +37,7 @@ export function createClient({ getToken, bot, allowed = ALLOWED_BOT, fetchFn = (
   }
 
   async function call(method, path, body) {
-    if (!(await isAllowedBot(bot, allowed))) {
-      throw new WebexError("bot", "この Bot とは通信できません。設定のアドレスを確認してください。");
-    }
+    await check();
     let token = await tokenFor();
     let renewed = false;
     for (let attempt = 0; ; attempt++) {
@@ -99,12 +97,34 @@ export function createClient({ getToken, bot, allowed = ALLOWED_BOT, fetchFn = (
   }
 
   return {
-    list: async () => (await call("GET", `/messages/direct?personEmail=${encodeURIComponent(bot)}`)).items || [],
+    call,
     /** 通信と待機を止める。以後このトークンでは何も送らない。 */
     close() {
       closed = true;
       for (const abort of active) abort.abort();
     },
+  };
+}
+
+export function createClient({ bot, allowed = ALLOWED_BOT, ...options }) {
+  const { call, close } = createApi({ ...options, check: async () => {
+    if (!(await isAllowedBot(bot, allowed))) {
+      throw new WebexError("bot", "この Bot とは通信できません。設定のアドレスを確認してください。");
+    }
+  } });
+  return {
+    close,
+    list: async () => (await call("GET", `/messages/direct?personEmail=${encodeURIComponent(bot)}`)).items || [],
     send: (text) => call("POST", "/messages", { toPersonEmail: bot, text }),
+  };
+}
+
+/** スペースへの投稿用。やりとりは読まない。 */
+export function createSpaceClient(options) {
+  const { call } = createApi(options);
+  return {
+    spaces: async () => (await call("GET", "/rooms?type=group&sortBy=lastactivity&max=1000")).items || [],
+    space: (id) => call("GET", `/rooms/${encodeURIComponent(id)}`),
+    send: (roomId, text) => call("POST", "/messages", { roomId, text }),
   };
 }

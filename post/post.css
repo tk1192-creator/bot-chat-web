@@ -1,0 +1,13 @@
+main h2 { margin: 24px 0 6px; font-size: 18px; line-height: 1.5; }
+main label { display: block; margin: 12px 0 4px; font-weight: 600; }
+#message { margin: 0 auto; white-space: pre-wrap; }
+#message:empty { display: none; }
+#message[data-state="error"] { color: var(--danger); }
+#text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 6px; }
+#warning { margin-bottom: 8px; }
+.line, .target { display: flex; gap: 10px; align-items: center; }
+.line button, .target button { flex: none; }
+.target { margin: 0; justify-content: space-between; font-size: 18px; }
+.target strong { min-width: 0; overflow-wrap: anywhere; }
+#spaces { margin: 12px 0 0; padding: 0; list-style: none; }
+#spaces button { width: 100%; text-align: left; border-bottom: 1px solid var(--line); border-radius: 0; }

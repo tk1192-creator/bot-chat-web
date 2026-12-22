@@ -760,7 +760,11 @@ async function start() {
   bot = localStorage.getItem(KEY_BOT) || "";
   dropStaleLogin();
   loggingIn = returned;
+  let back = "";
+  try { back = JSON.parse(localStorage.getItem(KEY_LOGIN))?.back; } catch { /* なければこのページに残る */ }
   const problem = returned ? await finishLogin(params) : "";
+  // 投稿用のページから始めたログインなら、そちらへ戻る。
+  if (returned && !problem && back === "post") return location.replace("post/");
   loggingIn = false;
   try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch { pending = null; }
   if (!canConnect()) {

@@ -27,9 +27,10 @@ export function newState() {
   return [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function authorizeUrl({ clientId, redirectUri, state }) {
+/** extra: 追加で求める権限。 */
+export function authorizeUrl({ clientId, redirectUri, state, extra = "" }) {
   return `${API}/authorize?${new URLSearchParams({
-    client_id: clientId, response_type: "code", redirect_uri: redirectUri, scope: `${SCOPES} ${KMS}`, state })}`;
+    client_id: clientId, response_type: "code", redirect_uri: redirectUri, scope: `${SCOPES} ${KMS} ${extra}`.trim(), state })}`;
 }
 
 /** 戻ってきた state が、この端末で始めたログインのものか。 */
