@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://webexapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<title>業務連絡</title>
+<meta name="theme-color" content="#1743d6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a3fc4" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../post/post.css">
+<link rel="stylesheet" href="report.css">
+<script type="module" src="report.js"></script>
+</head>
+<body>
+<header>
+  <h1>業務連絡</h1>
+  <button type="button" id="open-settings" class="plain">設定</button>
+</header>
+<nav id="pages" aria-label="画面の切り替え">
+  <a href="../">質問</a><a href="../memo/">メモ</a><a href="./" aria-current="page">業務連絡</a>
+</nav>
+
+<main>
+  <section id="login" hidden>
+    <h2>Webex にログイン</h2>
+    <p class="note">この端末で初めて使うときだけ、スペース名を確認する権限を足してログインします。入力した内容は残ります。</p>
+    <form id="login-form">
+      <div id="client-fields">
+        <label for="client-id">Client ID</label>
+        <input id="client-id" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="client-secret">Client Secret</label>
+        <input id="client-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <button type="submit" class="wide">Webex でログイン</button>
+      <button type="button" class="plain wide back">入力に戻る</button>
+    </form>
+  </section>
+
+  <section id="space" hidden>
+    <h2>投稿先のスペースを選ぶ</h2>
+    <form id="search-form">
+      <label for="keyword">スペース名の一部</label>
+      <div class="line"><input id="keyword" autocomplete="off"><button type="submit" id="search">検索</button></div>
+    </form>
+    <ul id="spaces"></ul>
+    <button type="button" class="plain wide back">入力に戻る</button>
+  </section>
+
+  <section id="write">
+    <div id="modes" role="group" aria-label="連絡の種類">
+      <button type="button" data-mode="start">出社</button><button type="button" data-mode="end">退社</button><button type="button" data-mode="ot">深夜残業</button>
+    </div>
+    <p id="note" class="note" role="status"></p>
+    <div class="pair">
+      <div><label for="date">日付</label><input id="date" type="date"></div>
+      <div class="daily"><label for="load">稼働負荷</label><select id="load"></select></div>
+    </div>
+    <div class="pair">
+      <div><label for="t-start">開始</label><input id="t-start"></div>
+      <div><label for="t-end">終了</label><input id="t-end"></div>
+    </div>
+    <label for="place-list" id="place-label">勤務場所</label>
+    <select id="place-list"></select>
+    <input id="place" aria-label="場所（自由記載）" placeholder="自由記載" autocomplete="off" hidden>
+    <div class="daily">
+      <label for="absence">不在</label>
+      <input id="absence" placeholder="例: 13:00-14:00 外出（空欄可）" autocomplete="off">
+    </div>
+    <label for="work">業務内容</label>
+    <div class="tools">
+      <button type="button" class="plain daily" data-mark="●">● 大項目</button>
+      <button type="button" class="plain daily" data-mark="・">・ 作業</button>
+      <button type="button" class="plain daily" data-mark="  -">- 補足</button>
+      <button type="button" class="plain" id="use-previous">前回の内容</button>
+      <button type="button" class="plain" id="use-plan">出社時の内容</button>
+    </div>
+    <textarea id="work" rows="9" spellcheck="false"></textarea>
+    <h2>できあがりの文面</h2>
+    <pre id="preview"></pre>
+  </section>
+
+  <section id="confirm" hidden>
+    <h2>投稿先</h2>
+    <p class="target"><strong id="target"></strong><button type="button" id="change" class="plain">変更</button></p>
+    <h2>投稿する内容</h2>
+    <p id="warning" class="error" hidden></p>
+    <pre id="text"></pre>
+    <p class="note">スペースの全員に見えます。</p>
+    <div class="actions">
+      <button type="button" class="plain back">入力に戻る</button>
+      <button type="button" id="post">投稿する</button>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h2 id="done-title" tabindex="-1">投稿しました</h2>
+    <p id="done-space"></p>
+    <button type="button" class="wide back">入力に戻る</button>
+  </section>
+</main>
+
+<footer>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="buttons">
+    <button type="button" id="copy" class="plain">コピー</button>
+    <button type="button" id="next">確認して投稿</button>
+  </div>
+</footer>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form id="settings-form" method="dialog">
+    <h2 id="settings-title">業務連絡の設定</h2>
+    <p class="note">この端末のブラウザにだけ保存します。</p>
+    <label for="s-places">勤務場所の選択肢（1 行に 1 つ）</label>
+    <textarea id="s-places" rows="4"></textarea>
+    <h3>出社・退社</h3>
+    <label for="s-headStart">出社の 1 行目</label><input id="s-headStart" autocomplete="off">
+    <label for="s-headEnd">退社の 1 行目</label><input id="s-headEnd" autocomplete="off">
+    <p class="note">{date} は「10/02(金)」の形に変わります。</p>
+    <div class="pair">
+      <div><label for="s-tStart">いつもの開始</label><input id="s-tStart" type="time"></div>
+      <div><label for="s-tEnd">いつもの終了</label><input id="s-tEnd" type="time"></div>
+    </div>
+    <label for="s-place">いつもの勤務場所</label><input id="s-place" autocomplete="off">
+    <h3>深夜残業申請</h3>
+    <label for="s-otTo">宛先（1 行目）</label><input id="s-otTo" autocomplete="off" placeholder="例: ○○さん">
+    <label for="s-otMsg">申請文（2 行目）</label><input id="s-otMsg" autocomplete="off">
+    <div class="pair">
+      <div><label for="s-otStart">いつもの開始</label><input id="s-otStart" autocomplete="off"></div>
+      <div><label for="s-otEnd">いつもの終了</label><input id="s-otEnd" autocomplete="off"></div>
+    </div>
+    <label for="s-otPlace">いつもの場所</label><input id="s-otPlace" autocomplete="off">
+    <button type="submit" class="wide">閉じる</button>
+    <button type="button" id="erase" class="plain danger wide">この端末の業務連絡の記録を消す</button>
+  </form>
+</dialog>
+<noscript>このページには JavaScript が必要です。</noscript>
+</body>
+</html>

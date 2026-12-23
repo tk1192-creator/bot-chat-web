@@ -773,7 +773,7 @@ async function start() {
   updateButtons();
 
   if (demo) {
-    $("open-memo").hidden = true;
+    $("pages").hidden = true;
     const { DEMO_BOT, DEMO_TEMPLATES, createDemoClient } = await import("./demo.js");
     bot = DEMO_BOT;
     templates = DEMO_TEMPLATES;
@@ -789,7 +789,7 @@ async function start() {
   try { back = JSON.parse(localStorage.getItem(KEY_LOGIN))?.back; } catch { /* なければこのページに残る */ }
   const problem = returned ? await finishLogin(params) : "";
   // 投稿やメモのページから始めたログインなら、そちらへ戻る。
-  if (returned && !problem && ["post", "memo"].includes(back)) return location.replace(`${back}/`);
+  if (returned && !problem && ["post", "memo", "report"].includes(back)) return location.replace(`${back}/`);
   loggingIn = false;
   try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch { pending = null; }
   if (!canConnect()) {

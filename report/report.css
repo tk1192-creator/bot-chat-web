@@ -1,0 +1,17 @@
+#modes { display: flex; border: 2px solid var(--link); border-radius: 6px; overflow: hidden; }
+#modes button { flex: 1; padding-inline: 4px; border: 0; border-radius: 0; background: transparent; color: var(--link); }
+#modes button[aria-pressed="true"] { background: var(--cobalt); color: #fff; }
+#modes button:focus-visible { outline-offset: -4px; }
+#note { min-height: 1.65em; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair > div { min-width: 0; }
+.pair input { min-width: 0; -webkit-appearance: none; appearance: none; min-height: 48px; }
+select { width: 100%; min-height: 48px; padding: 10px 13px; font: inherit; color: inherit; border: 1px solid var(--sub); border-radius: 6px; background: var(--field); }
+#place { margin-top: 8px; }
+.tools { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.tools button { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+#work { max-height: 60dvh; min-height: 14em; overflow-y: auto; }
+#preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 6px; }
+#buttons { display: flex; justify-content: space-between; gap: 12px; }
+#buttons button:not(.plain) { min-width: 11em; }
+footer:has(#status:empty):has(#buttons[hidden]) { display: none; }

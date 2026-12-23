@@ -20,10 +20,12 @@
 <header>
   <img class="app-icon" src="icon.png" alt="">
   <h1 id="title">Bot Chat</h1>
-  <a id="open-memo" class="nav" href="memo/">メモ</a>
   <button type="button" id="reload" class="plain">更新</button>
   <button type="button" id="open-settings" class="plain">設定</button>
 </header>
+<nav id="pages" aria-label="画面の切り替え">
+  <a href="./" aria-current="page">質問</a><a href="memo/">メモ</a><a href="report/">業務連絡</a>
+</nav>
 
 <main id="log" aria-label="やりとり"></main>
 
