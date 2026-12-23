@@ -11,6 +11,7 @@ const MAX_PARTS = 20; // 一度に送る件数の上限
 
 const $ = (id) => document.getElementById(id);
 let sending = false;
+let shownId = ""; // 画面に出している送り先
 let rest = null; // 途中で止まった送信の残り { text, done }。番号を続きから付ける
 
 function say(text, isError = false, state = isError ? "error" : "") {
@@ -51,6 +52,7 @@ function open() {
   const space = picker.saved();
   if (!space) return picker.choose();
   $("target").textContent = space.title;
+  shownId = space.id;
   show("write");
   say("");
   history.open(space.id);
@@ -70,7 +72,7 @@ async function send(event) {
   if (sending) return;
   if (!space) return picker.choose();
   // 別のタブで送り先を変えていたら、画面に出ていないスペースへは送らない。
-  if (space.title !== $("target").textContent) {
+  if (space.id !== shownId) { // 同じ名前の別のスペースもあるので、id で比べる
     open();
     return say("送り先が変わっていました。確かめてから、もう一度送信してください。", true);
   }

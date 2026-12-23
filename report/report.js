@@ -4,7 +4,7 @@ import { fitsMessage } from "../core.js";
 import { createSpacePicker, loadAuth } from "../space.js";
 import { DEFAULTS, MODES, buildText, formatDate, missing, outdatedKeys, previousKey } from "./format.js";
 
-const KEY_SPACE = "bot-chat:space"; // 投稿先 { id, title }。post/ と共通
+const KEY_SPACE = "bot-chat:space"; // 投稿先 { id, title }
 const PREFIX = "bot-chat:report:";  // localStorage。下書き（rec:）、投稿の記録（posted:）、設定
 const KEY_VIEW = PREFIX + "view";   // sessionStorage。ログインから戻ったときに同じ画面を出す
 const FREE = "\n自由記載";          // 選択肢の名前と重ならない値

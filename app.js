@@ -153,7 +153,8 @@ function clearLog() {
 
 function savePending() {
   if (demo) return;
-  if (pending) sessionStorage.setItem(KEY_PENDING, JSON.stringify(pending));
+  // print には回答の本文が入るので、保存しない。
+  if (pending) sessionStorage.setItem(KEY_PENDING, JSON.stringify({ ...pending, print: "" }));
   else sessionStorage.removeItem(KEY_PENDING);
 }
 
@@ -755,6 +756,15 @@ async function start() {
     $("token").value = "";
     showSettingsMessage(uncertain ? "認証情報を消しました。送信中だった質問は、届いている可能性があります。" : "認証情報を消しました。", false);
   });
+  $("erase-all").addEventListener("click", () => {
+    if (demo) return $("settings").close();
+    if (!confirm("この端末にある、ログイン情報、設定、よく使う質問、業務連絡の記録をすべて消します。元に戻せません。よろしいですか？")) return;
+    disconnect();
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) if (key.startsWith("bot-chat:")) storage.removeItem(key);
+    }
+    location.reload();
+  });
   // iPhone では画面を閉じると確認が止まる。戻ったら待ち時間を取り直して続ける。
   setupVoice();
   document.addEventListener("visibilitychange", () => {
@@ -788,8 +798,8 @@ async function start() {
   let back = "";
   try { back = JSON.parse(localStorage.getItem(KEY_LOGIN))?.back; } catch { /* なければこのページに残る */ }
   const problem = returned ? await finishLogin(params) : "";
-  // 投稿やメモのページから始めたログインなら、そちらへ戻る。
-  if (returned && !problem && ["post", "memo", "report"].includes(back)) return location.replace(`${back}/`);
+  // メモや業務連絡のページから始めたログインなら、そちらへ戻る。
+  if (returned && !problem && ["memo", "report"].includes(back)) return location.replace(`${back}/`);
   loggingIn = false;
   try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch { pending = null; }
   if (!canConnect()) {

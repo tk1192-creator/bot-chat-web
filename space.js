@@ -1,4 +1,4 @@
-// 投稿先のスペースを選ぶ画面と、そのためのログイン。業務連絡の投稿（post/）とメモ（memo/）で共通に使う。
+// 投稿先のスペースを選ぶ画面と、そのためのログイン。業務連絡（report/）とメモ（memo/）で共通に使う。
 
 import { authorizeUrl, createTokenSource, newState, readAuth } from "./auth.js";
 import { createSpaceClient } from "./webex.js";

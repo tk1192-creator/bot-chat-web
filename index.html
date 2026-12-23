@@ -34,7 +34,7 @@
   <div id="quick" role="group" aria-label="よく使う質問"></div>
   <form id="composer">
     <label for="question" class="sr">質問</label>
-    <textarea id="question" rows="2" placeholder="質問を入力"></textarea>
+    <textarea id="question" rows="2" spellcheck="false" placeholder="質問を入力"></textarea>
     <button type="button" id="voice" class="plain" aria-label="音声入力" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg>
     </button>
@@ -51,7 +51,7 @@
     <label for="template-name">ボタンの名前</label>
     <input id="template-name" maxlength="20" autocomplete="off" placeholder="例: 今週の予定">
     <label for="template-text">質問文</label>
-    <textarea id="template-text" rows="3" placeholder="例: 今週（{今週}）の予定を教えてください。"></textarea>
+    <textarea id="template-text" rows="3" spellcheck="false" placeholder="例: 今週（{今週}）の予定を教えてください。"></textarea>
     <p class="note">{今日}、{明日}、{今週}、{来週} と書くと、使うときの日付に変わります。登録した内容は、この端末のブラウザにだけ保存します。</p>
     <div class="actions">
       <button type="button" id="close-templates" class="plain">閉じる</button>
@@ -103,6 +103,8 @@
     </details>
     <button type="submit" id="save-settings" class="wide">保存</button>
     <button type="button" id="clear-token" class="plain danger wide">接続を解除して、認証情報を消す</button>
+    <button type="button" id="erase-all" class="plain danger wide">この端末のデータをすべて消す</button>
+    <p class="note">どちらも、Webex 側のログインは取り消しません。端末をなくしたときは、<a href="https://idbroker.webex.com/idb/profile#/tokens" target="_blank" rel="noopener noreferrer">Webex の管理画面</a>で取り消してください。ほかに開いているタブは閉じてください。</p>
     <button type="button" id="close-settings" class="plain wide">閉じる</button>
   </form>
 </dialog>
