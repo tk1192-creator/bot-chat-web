@@ -2,6 +2,13 @@ footer .target { margin-bottom: 6px; font-size: 14px; }
 footer .target span { min-width: 0; overflow-wrap: anywhere; }
 footer .target button { min-height: 44px; padding: 4px 10px; }
 footer:not(:has(#writer:not([hidden]))):has(#status:empty) { display: none; }
+#finder { display: flex; align-items: center; gap: 4px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#finder input { min-width: 0; }
+#finder button { flex: none; padding-inline: 10px; }
+#history-state { text-align: center; }
+#history-state:empty { display: none; }
+#older { margin: 0 0 16px; }
 #write .body { white-space: pre-wrap; }
+#write mark { background: var(--marigold); color: var(--ink); }
 #split { margin: 6px 0 0; }
 #keep { margin-top: 16px; }

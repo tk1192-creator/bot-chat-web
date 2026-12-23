@@ -23,6 +23,13 @@
   <a class="nav" href="../">質問に戻る</a>
 </header>
 
+<form id="finder" role="search" hidden>
+  <label for="query" class="sr">メモを検索</label>
+  <input id="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="メモを検索">
+  <button type="submit" class="plain">検索</button>
+  <button type="button" id="clear" class="plain" hidden>解除</button>
+</form>
+
 <main>
   <section id="login" hidden>
     <h2>Webex にログイン</h2>
@@ -48,8 +55,10 @@
     <button type="button" id="keep" class="plain wide" hidden>変更をやめる</button>
   </section>
 
-  <section id="write" aria-label="送ったメモ" hidden>
-    <p id="empty" class="empty">送ったメモがここに出ます。</p>
+  <section id="write" aria-label="メモの一覧" hidden>
+    <p id="history-state" class="note" role="status"></p>
+    <button type="button" id="older" class="plain wide" hidden>さらに前を表示</button>
+    <div id="list"></div>
   </section>
 </main>
 

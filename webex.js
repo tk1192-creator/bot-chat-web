@@ -1,5 +1,5 @@
 // Webex API との通信。すべての通信がここを通る。
-// createClient は「1 つの Bot との 1 対 1 の会話」だけ、createSpaceClient は選んだスペースへの投稿だけに使う。
+// createClient は「1 つの Bot との 1 対 1 の会話」だけ、createSpaceClient は選んだスペースだけに使う。
 
 const API = "https://webexapis.com/v1";
 // 通信してよい Bot のアドレス（小文字）の SHA-256。公開コードにアドレスを書かないため、照合用の値だけを置く。
@@ -119,12 +119,15 @@ export function createClient({ bot, allowed = ALLOWED_BOT, ...options }) {
   };
 }
 
-/** スペースへの投稿用。やりとりは読まない。 */
+/** 選んだスペース用。list でやりとりを読むのは、メモのページだけ。 */
 export function createSpaceClient(options) {
   const { call } = createApi(options);
   return {
     spaces: async () => (await call("GET", "/rooms?type=group&sortBy=lastactivity&max=1000")).items || [],
     space: (id) => call("GET", `/rooms/${encodeURIComponent(id)}`),
+    /** 新しい順。before: このメッセージより前を読む。 */
+    list: async (roomId, { max, before }) => (await call("GET",
+      `/messages?${new URLSearchParams({ roomId, max, ...(before && { beforeMessage: before }) })}`)).items || [],
     send: (roomId, text) => call("POST", "/messages", { roomId, text }),
   };
 }

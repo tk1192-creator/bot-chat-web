@@ -10,6 +10,11 @@ export const isBotAddress = (value) => /^[A-Za-z0-9._+-]+@webex\.bot$/.test(valu
 export const isTokenShape = (value) => /^[A-Za-z0-9._~+/=-]+$/.test(value);
 export const byteLength = (text) => new TextEncoder().encode(text).length;
 
+/** 全角と半角、大文字と小文字を区別せずに探す。空白で区切ると、すべての語を含むものを探す。 */
+const plain = (text) => text.normalize("NFKC").toLowerCase();
+export const searchWords = (query) => plain(query).split(/\s+/).filter(Boolean);
+export const matches = (text, words) => words.every((word) => plain(text).includes(word));
+
 const MAX_CHARS = 5400;    // Webex アプリの 1 件の上限（文字数）
 const NUMBER_ROOM = 20;    // 「（1/3）」を付けるための余裕
 export const fitsMessage = (text, room = 0) => text.length <= MAX_CHARS - room && byteLength(text) <= MAX_BYTES - room;

@@ -138,6 +138,14 @@ test("決めた Bot 以外とは、読み取りも送信もしない", async () 
   assert.equal(calls.length, 0);
 });
 
+test("メモの検索は、全角半角と大文字小文字を区別しない", () => {
+  const find = (text, query) => c.matches(text, c.searchWords(query));
+  assert.ok(find("ＡＢＣ会議　資料", "abc 資料"));
+  assert.ok(find("ｶﾀｶﾅ", "カタカナ"));
+  assert.ok(!find("ABC会議", "abc 資料"));
+  assert.ok(find("なんでも", "　 "));
+});
+
 test("長い文は、上限に収まる件に分ける", () => {
   assert.deepEqual(c.splitMessage("短い\n文"), [{ text: "短い\n文", start: 0 }]);
   assert.equal(c.splitMessage("あ".repeat(2479)).length, 1);

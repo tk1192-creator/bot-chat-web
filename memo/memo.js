@@ -1,7 +1,8 @@
-// メモを、最初に選んだ 1 つのスペースへ送る。スペースのやりとりは読まない。
+// メモを、最初に選んだ 1 つのスペースへ送り、そのスペースの過去のメモを表示する。
 
 import { splitMessage } from "../core.js";
 import { createSpacePicker, loadAuth } from "../space.js";
+import { createHistory } from "./history.js";
 
 const KEY_SPACE = "bot-chat:memo-space"; // localStorage。送り先 { id, title }
 const KEY_DRAFT = "bot-chat:memo-draft"; // sessionStorage
@@ -20,7 +21,7 @@ function say(text, isError = false, state = isError ? "error" : "") {
 
 function show(id) {
   for (const name of ["login", "space", "write"]) $(name).hidden = name !== id;
-  $("writer").hidden = id !== "write";
+  $("writer").hidden = $("finder").hidden = id !== "write";
   $("keep").hidden = !picker.saved();
 }
 
@@ -39,6 +40,11 @@ function setDraft(text) {
 }
 
 const picker = createSpacePicker({ storageKey: KEY_SPACE, back: "memo", show, say, onPick: open });
+const history = createHistory({ client: picker.client, onError: (error) => {
+  if (sending) return; // 送信の案内を上書きしない
+  if (error.kind === "auth") picker.fail(error);
+  else say(error.status === 403 || error.status === 404 ? "このスペースを読めませんでした。「変更」から選び直してください。" : error.message, true);
+} });
 
 function open() {
   if (!loadAuth()?.refresh) return picker.showLogin();
@@ -47,16 +53,7 @@ function open() {
   $("target").textContent = space.title;
   show("write");
   say("");
-}
-
-function addSent(text) {
-  const time = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
-  const item = Object.assign(document.createElement("article"), { className: "message mine" });
-  item.append(Object.assign(document.createElement("p"), { className: "meta", textContent: `${time} 送信済み` }),
-    Object.assign(document.createElement("div"), { className: "body", textContent: text }));
-  $("empty").hidden = true;
-  $("write").append(item);
-  item.scrollIntoView({ block: "end" });
+  history.open(space.id);
 }
 
 function setSending(on) {
@@ -89,19 +86,20 @@ async function send(event) {
       const number = before + done + 1;
       say(total > 1 ? `送信しています…（${number}/${total}）` : "送信しています…", false, "wait");
       const body = total > 1 ? `（${number}/${total}）\n${part.text}` : part.text;
-      await picker.client.send(space.id, body);
+      const sent = await picker.client.send(space.id, body);
       done++;
       // 送れた分はすぐに消す。途中で止まっても、残りだけを送れる。
       const left = done < parts.length ? text.slice(parts[done].start) : "";
       rest = left ? { text: left, done: before + done } : null;
       setDraft(left);
-      addSent(body);
+      history.add({ ...sent, text: body, created: sent.created || new Date().toISOString() });
     }
     say(total > 1 ? `${total}件に分けて送信しました。` : "送信しました。", false, "done");
   } catch (error) {
     if (error.kind === "auth") picker.fail(error); // 書いた内容は残り、ログイン後に続きから送れる
     else if (!error.unsent && (error.kind === "network" || error.status >= 500)) {
-      say("送信できたか確認できませんでした。もう一度送る前に、Webex で届いているか確かめてください。", true);
+      say("送信できたか確認できませんでした。もう一度送る前に、届いているか確かめてください。", true);
+      history.refresh();
     } else if (error.status === 404 || error.status === 403) {
       say("このスペースには送れませんでした。「変更」から選び直してください。", true);
     } else say(`送信できませんでした。\n${error.message}`, true);
@@ -120,5 +118,8 @@ if (window.top === window.self) {
   $("composer").addEventListener("submit", send);
   $("change").addEventListener("click", picker.choose);
   $("keep").addEventListener("click", open);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !sending && !$("write").hidden) history.refresh();
+  });
   open();
 } else document.body.replaceChildren("このページは枠の中では使えません。");
