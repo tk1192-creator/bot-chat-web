@@ -10,6 +10,50 @@ export const isBotAddress = (value) => /^[A-Za-z0-9._+-]+@webex\.bot$/.test(valu
 export const isTokenShape = (value) => /^[A-Za-z0-9._~+/=-]+$/.test(value);
 export const byteLength = (text) => new TextEncoder().encode(text).length;
 
+const MAX_CHARS = 5400;    // Webex アプリの 1 件の上限（文字数）
+const NUMBER_ROOM = 20;    // 「（1/3）」を付けるための余裕
+export const fitsMessage = (text, room = 0) => text.length <= MAX_CHARS - room && byteLength(text) <= MAX_BYTES - room;
+
+/** 先頭から 1 件に収まる長さ。絵文字などの途中では切らない。 */
+function fittingLength(text) {
+  const head = text.slice(0, MAX_CHARS);
+  let length = 0;
+  let bytes = 0;
+  for (const { segment } of new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(head)) {
+    bytes += byteLength(segment);
+    if (bytes > MAX_BYTES - NUMBER_ROOM || length + segment.length > MAX_CHARS - NUMBER_ROOM) break;
+    length += segment.length;
+  }
+  return length || 1000; // 1 文字だけで上限を超えるような壊れた文でも、必ず先へ進む
+}
+
+/** 切る場所。後ろ半分にある空行、改行、文の終わりの順に探し、なければ上限で切る。 */
+function cutPosition(text) {
+  const length = fittingLength(text);
+  const half = length / 2;
+  for (const mark of ["\n\n", "\n"]) {
+    const at = text.lastIndexOf(mark, length);
+    if (at > half) return at;
+  }
+  const end = Math.max(...["。", "！", "？", " ", "　"].map((mark) => text.lastIndexOf(mark, length - 1)));
+  return end > half ? end + 1 : length;
+}
+
+/** 長い文を、1 件に収まる長さに分ける。start は元の文での開始位置。 */
+export function splitMessage(text) {
+  if (fitsMessage(text)) return [{ text, start: 0 }];
+  const parts = [];
+  let start = 0;
+  while (!fitsMessage(text.slice(start), NUMBER_ROOM)) {
+    const cut = start + cutPosition(text.slice(start, start + MAX_CHARS + 1));
+    parts.push({ text: text.slice(start, cut), start });
+    start = cut;
+    while (/[\r\n]/.test(text[start] || "")) start++; // 切れ目の改行は、件の区切りが代わりになる
+  }
+  if (start < text.length) parts.push({ text: text.slice(start), start });
+  return parts;
+}
+
 // ---------- 定型の質問 ----------
 
 const md = (date) => `${date.getMonth() + 1}/${date.getDate()}`;

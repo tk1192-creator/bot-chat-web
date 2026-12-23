@@ -29,7 +29,12 @@ header {
 .app-icon { flex: none; width: 34px; height: 34px; object-fit: contain; border-radius: 7px; background: #fff; }
 header .app-icon { margin-right: 10px; outline: 2px solid #fff; }
 h1 { flex: 1; margin: 0; font: 700 27px/1 var(--signage); letter-spacing: .01em; padding-top: .12em; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-header button.plain { background: transparent; border-color: transparent; color: #fff; padding-inline: 12px; flex: none; white-space: nowrap; }
+header button.plain, header .nav { background: transparent; border-color: transparent; color: #fff; padding-inline: 12px; flex: none; white-space: nowrap; }
+header .nav { display: grid; place-items: center; min-height: 46px; font-weight: 600; text-decoration: none; }
+@media (max-width: 430px) {
+  h1 { font-size: 22px; }
+  header button.plain, header .nav { padding-inline: 8px; }
+}
 
 /* やりとり */
 main { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 16px 28px; overscroll-behavior: contain; }

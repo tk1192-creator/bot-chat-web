@@ -28,6 +28,7 @@ const KEY_LOGIN = "bot-chat:login";      // localStorage（ログイン中だけ
 const KEY_TOKEN = "bot-chat:token";      // localStorage（個人用トークン。期限切れか、接続を解除すると消える）
 const KEY_PENDING = "bot-chat:pending";  // sessionStorage
 const KEY_DRAFT = "bot-chat:draft";      // sessionStorage
+const KEY_MEMO_DRAFT = "bot-chat:memo-draft"; // sessionStorage（メモのページが使う）
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).get("demo") === "1";
@@ -747,6 +748,7 @@ async function start() {
     localStorage.removeItem(KEY_AUTH);
     localStorage.removeItem(KEY_LOGIN);
     localStorage.removeItem(KEY_TOKEN);
+    sessionStorage.removeItem(KEY_MEMO_DRAFT);
     disconnect();
     setDraft("");
     clearLoginFields();
@@ -771,6 +773,7 @@ async function start() {
   updateButtons();
 
   if (demo) {
+    $("open-memo").hidden = true;
     const { DEMO_BOT, DEMO_TEMPLATES, createDemoClient } = await import("./demo.js");
     bot = DEMO_BOT;
     templates = DEMO_TEMPLATES;
@@ -785,8 +788,8 @@ async function start() {
   let back = "";
   try { back = JSON.parse(localStorage.getItem(KEY_LOGIN))?.back; } catch { /* なければこのページに残る */ }
   const problem = returned ? await finishLogin(params) : "";
-  // 投稿用のページから始めたログインなら、そちらへ戻る。
-  if (returned && !problem && back === "post") return location.replace("post/");
+  // 投稿やメモのページから始めたログインなら、そちらへ戻る。
+  if (returned && !problem && ["post", "memo"].includes(back)) return location.replace(`${back}/`);
   loggingIn = false;
   try { pending = JSON.parse(sessionStorage.getItem(KEY_PENDING)); } catch { pending = null; }
   if (!canConnect()) {

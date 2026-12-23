@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://webexapis.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<title>メモ</title>
+<meta name="theme-color" content="#1743d6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a3fc4" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../post/post.css">
+<link rel="stylesheet" href="memo.css">
+<script type="module" src="memo.js"></script>
+</head>
+<body>
+<header>
+  <h1>メモ</h1>
+  <a class="nav" href="../">質問に戻る</a>
+</header>
+
+<main>
+  <section id="login" hidden>
+    <h2>Webex にログイン</h2>
+    <p class="note">この端末で初めて使うときだけ、スペース名を確認する権限を足してログインします。</p>
+    <form id="login-form">
+      <div id="client-fields">
+        <label for="client-id">Client ID</label>
+        <input id="client-id" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="client-secret">Client Secret</label>
+        <input id="client-secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <button type="submit" class="wide">Webex でログイン</button>
+    </form>
+  </section>
+
+  <section id="space" hidden>
+    <h2>メモを送るスペースを選ぶ</h2>
+    <form id="search-form">
+      <label for="keyword">スペース名の一部</label>
+      <div class="line"><input id="keyword" autocomplete="off" value="メモ"><button type="submit" id="search">検索</button></div>
+    </form>
+    <ul id="spaces"></ul>
+    <button type="button" id="keep" class="plain wide" hidden>変更をやめる</button>
+  </section>
+
+  <section id="write" aria-label="送ったメモ" hidden>
+    <p id="empty" class="empty">送ったメモがここに出ます。</p>
+  </section>
+</main>
+
+<footer>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="writer" hidden>
+    <p class="target"><span>送り先: <strong id="target"></strong></span><button type="button" id="change" class="plain">変更</button></p>
+    <form id="composer">
+      <label for="memo" class="sr">メモ</label>
+      <textarea id="memo" rows="3" placeholder="メモを入力"></textarea>
+      <button type="submit" id="send">送信</button>
+    </form>
+    <p id="split" class="note" role="status" hidden></p>
+  </div>
+</footer>
+<noscript>このページには JavaScript が必要です。</noscript>
+</body>
+</html>

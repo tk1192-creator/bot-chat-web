@@ -1,27 +1,16 @@
 // PC の業務連絡ツール（ローカルの HTML）から本文を受け取り、選んだ 1 つのスペースへ投稿する。
 // 本文は window.postMessage で受け取り、URL にも端末にも残さない。
 
-import { authorizeUrl, createTokenSource, newState, readAuth } from "../auth.js";
 import { MAX_BYTES, byteLength } from "../core.js";
-import { createSpaceClient } from "../webex.js";
+import { createSpacePicker, loadAuth } from "../space.js";
 
-const KEY_AUTH = "bot-chat:auth";
-const KEY_LOGIN = "bot-chat:login";
 const KEY_SPACE = "bot-chat:space"; // 投稿先 { id, title }
-const ROOMS_SCOPE = "spark:rooms_read";
-const SHOW_SPACES = 30;
 
 const $ = (id) => document.getElementById(id);
-const loadAuth = () => readAuth(localStorage.getItem(KEY_AUTH));
-const saveAuth = (auth) => localStorage.setItem(KEY_AUTH, JSON.stringify(auth));
 
 let report = null; // { nonce, text, postedAt }
 let space = null;  // Webex で名前を確かめた投稿先
 let state = "";    // "" | "posting" | "done"
-const client = createSpaceClient({
-  getToken: createTokenSource({ load: loadAuth, save: saveAuth }),
-  onWait: (seconds) => say(`Webex が混み合っています。約${seconds}秒待って再試行します…`),
-});
 
 function say(text, isError = false) {
   $("message").textContent = text;
@@ -31,24 +20,11 @@ function say(text, isError = false) {
 
 function show(id) {
   for (const name of ["login", "space", "confirm", "done"]) $(name).hidden = name !== id;
-  if (id === "login") $("client-fields").hidden = Boolean(loadAuth());
 }
 
-function fail(error) {
-  if (error.kind === "auth" || error.status === 403) {
-    show("login");
-    say(error.status === 403 ? "スペースを確認する権限がありません。ログインすると使えるようになります。" : error.message, true);
-  } else say(error.message, true);
-}
+const picker = createSpacePicker({ storageKey: KEY_SPACE, back: "post", show, say, onPick: openConfirm });
 
 const reply = (data) => window.opener?.postMessage({ ...data, nonce: report?.nonce }, "*"); // 本文は含めない
-
-function savedSpace() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY_SPACE));
-    return typeof saved?.id === "string" ? saved : null;
-  } catch { return null; }
-}
 
 function showReport() {
   $("content").hidden = !report;
@@ -61,16 +37,16 @@ function showReport() {
 
 /** 投稿先の今の名前を Webex で確かめてから、確認画面を出す。 */
 async function openConfirm() {
-  const saved = savedSpace();
+  const saved = picker.saved();
   space = null;
-  if (!loadAuth()?.refresh) { show("login"); return; }
-  if (!saved) { show("space"); return searchSpaces(); }
+  if (!loadAuth()?.refresh) return picker.showLogin();
+  if (!saved) return picker.choose();
   say("投稿先を確認しています…");
   try {
-    const { id, title } = await client.space(saved.id);
+    const { id, title } = await picker.client.space(saved.id);
     space = { id, title };
   } catch (error) {
-    if (error.status !== 404) return fail(error);
+    if (error.status !== 404) return picker.fail(error);
     show("space");
     return say("前回の投稿先が見つかりません。スペースを選び直してください。", true);
   }
@@ -80,31 +56,6 @@ async function openConfirm() {
   showReport();
 }
 
-async function searchSpaces() {
-  $("search").disabled = true;
-  say("スペースを読み込んでいます…");
-  try {
-    const keyword = $("keyword").value.trim().toLowerCase();
-    const found = (await client.spaces()).filter(({ title }) => title.toLowerCase().includes(keyword));
-    $("spaces").replaceChildren(...found.slice(0, SHOW_SPACES).map(({ id, title }) => {
-      const button = Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: title });
-      button.addEventListener("click", () => {
-        localStorage.setItem(KEY_SPACE, JSON.stringify({ id, title }));
-        openConfirm();
-      });
-      const item = document.createElement("li");
-      item.append(button);
-      return item;
-    }));
-    say(!found.length ? "見つかりません。名前の一部を変えて検索してください。"
-      : found.length > SHOW_SPACES ? `${found.length}件のうち、最近使った${SHOW_SPACES}件です。名前で絞り込めます。` : "");
-  } catch (error) {
-    fail(error);
-  } finally {
-    $("search").disabled = false;
-  }
-}
-
 async function post() {
   if (state || !space || !report) return;
   state = "posting";
@@ -112,7 +63,7 @@ async function post() {
   $("change").disabled = true;
   say("投稿しています…");
   try {
-    await client.send(space.id, report.text);
+    await picker.client.send(space.id, report.text);
     state = "done";
     reply({ type: "posted" });
     say("");
@@ -129,26 +80,13 @@ async function post() {
       say("投稿できたか確認できませんでした。Webex を開いて、届いているか確かめてください。", true);
     } else {
       state = "";
-      if (error.kind === "auth") fail(error);
+      if (error.kind === "auth") picker.fail(error);
       else say(`投稿できませんでした。\n${error.message}`, true);
     }
   } finally {
     $("change").disabled = state === "done";
     showReport();
   }
-}
-
-function login(event) {
-  event.preventDefault();
-  const auth = loadAuth() || readAuth(JSON.stringify({ clientId: $("client-id").value.trim(), clientSecret: $("client-secret").value.trim() }));
-  if (!auth) return say("Client ID と Client Secret を入力してください。", true);
-  const loginState = newState();
-  localStorage.setItem(KEY_LOGIN, JSON.stringify({ state: loginState, at: Date.now(), back: "post",
-    clientId: auth.clientId, clientSecret: auth.clientSecret }));
-  $("client-secret").value = "";
-  // 戻り先は、Integration に登録済みの親ページ。そこからこのページへ戻る。
-  location.assign(authorizeUrl({ clientId: auth.clientId, redirectUri: new URL("../", location.href.split(/[?#]/)[0]).href,
-    state: loginState, extra: ROOMS_SCOPE }));
 }
 
 window.addEventListener("message", ({ data, origin, source }) => {
@@ -162,9 +100,7 @@ window.addEventListener("message", ({ data, origin, source }) => {
 });
 
 if (window.top === window.self) {
-  $("login-form").addEventListener("submit", login);
-  $("search-form").addEventListener("submit", (e) => { e.preventDefault(); searchSpaces(); });
-  $("change").addEventListener("click", () => { space = null; show("space"); searchSpaces(); });
+  $("change").addEventListener("click", () => { space = null; picker.choose(); });
   $("post").addEventListener("click", post);
   $("cancel").addEventListener("click", () => window.close());
   $("close").addEventListener("click", () => window.close());

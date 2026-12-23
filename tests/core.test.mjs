@@ -137,3 +137,25 @@ test("決めた Bot 以外とは、読み取りも送信もしない", async () 
   await assert.rejects(other.send("q"), { kind: "bot" });
   assert.equal(calls.length, 0);
 });
+
+test("長い文は、上限に収まる件に分ける", () => {
+  assert.deepEqual(c.splitMessage("短い\n文"), [{ text: "短い\n文", start: 0 }]);
+  assert.equal(c.splitMessage("あ".repeat(2479)).length, 1);
+  const flag = "👨‍👩‍👧‍👦";
+  const samples = ["あ".repeat(2480), "あ".repeat(9000), "a".repeat(5401), "a".repeat(20000), flag.repeat(900), "e" + "\u0301".repeat(30000),
+    `${"行の文字です。".repeat(9)}\n`.repeat(200), "文です。".repeat(3000), `  - 字下げ ${"x".repeat(70)}\r\n`.repeat(300), "\n".repeat(9000) + "x"];
+  for (const text of samples) {
+    const parts = c.splitMessage(text);
+    for (const part of parts) {
+      assert.ok(part.text && c.fitsMessage(`（10/20）\n${part.text}`));
+      assert.ok(text.startsWith(part.text, part.start));
+    }
+    const plain = (s) => s.replace(/[\r\n]/g, "");
+    assert.equal(plain(parts.map((p) => p.text).join("")), plain(text), "文字が欠けない");
+    // 途中から分け直しても同じ切れ目になる（送信を続きから行うため）
+    if (parts.length > 2) assert.deepEqual(c.splitMessage(text.slice(parts[1].start)).map((p) => p.text), parts.slice(1).map((p) => p.text));
+  }
+  assert.ok(c.splitMessage(flag.repeat(900)).every((p) => p.text.length % flag.length === 0), "絵文字の途中で切らない");
+  assert.ok(c.splitMessage("文です。".repeat(3000)).every((p) => p.text.endsWith("。")));
+  assert.ok(c.splitMessage(`  - 字下げ\n`.repeat(900)).every((p) => p.text.startsWith("  - ")), "行の途中で切らず、字下げを残す");
+});
