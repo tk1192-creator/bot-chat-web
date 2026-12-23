@@ -9,5 +9,13 @@ main label { display: block; margin: 12px 0 4px; font-weight: 600; }
 .line button, .target button { flex: none; }
 .target { margin: 0; justify-content: space-between; font-size: 18px; }
 .target strong { min-width: 0; overflow-wrap: anywhere; }
+#done { margin-top: 12vh; text-align: center; }
+#done::before {
+  content: "✓"; display: grid; place-items: center; width: 88px; height: 88px; margin: 0 auto 16px;
+  border-radius: 50%; background: var(--cobalt); color: #fff; font-size: 48px; font-weight: 700; line-height: 1;
+}
+#done h2 { margin: 0; font-size: 30px; }
+#done h2:focus { outline: none; }
+#done p { margin: 8px 0 32px; font-size: 17px; overflow-wrap: anywhere; }
 #spaces { margin: 12px 0 0; padding: 0; list-style: none; }
 #spaces button { width: 100%; text-align: left; border-bottom: 1px solid var(--line); border-radius: 0; }

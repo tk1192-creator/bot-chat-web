@@ -30,7 +30,7 @@ function say(text, isError = false) {
 }
 
 function show(id) {
-  for (const name of ["login", "space", "confirm"]) $(name).hidden = name !== id;
+  for (const name of ["login", "space", "confirm", "done"]) $(name).hidden = name !== id;
   if (id === "login") $("client-fields").hidden = Boolean(loadAuth());
 }
 
@@ -115,8 +115,10 @@ async function post() {
     await client.send(space.id, report.text);
     state = "done";
     reply({ type: "posted" });
-    $("cancel").textContent = "閉じる";
-    say(`「${space.title}」に投稿しました。`);
+    say("");
+    $("done-space").textContent = `「${space.title}」に届きました。`;
+    show("done");
+    $("done-title").focus(); // 読み上げでも完了が伝わるようにする
   } catch (error) {
     const unsure = !error.unsent && (error.kind === "network" || error.status >= 500);
     if (unsure) {
@@ -165,6 +167,7 @@ if (window.top === window.self) {
   $("change").addEventListener("click", () => { space = null; show("space"); searchSpaces(); });
   $("post").addEventListener("click", post);
   $("cancel").addEventListener("click", () => window.close());
+  $("close").addEventListener("click", () => window.close());
   window.opener?.postMessage({ type: "ready" }, "*");
   openConfirm();
 } else document.body.replaceChildren("このページは枠の中では使えません。");
